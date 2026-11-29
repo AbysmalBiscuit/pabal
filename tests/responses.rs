@@ -1,6 +1,6 @@
 use pabal::{
     AddContext, Allow, Antigravity, AnyHarness, AnyPayload, AnyView, Ask, Block, ClaudeCode, Codex,
-    Cursor, Deny, Fields, Harness, Payload, Response, RewriteInput,
+    Cursor, Deny, Fields, Harness, Payload, ReplaceOutput, Response, RewriteInput,
 };
 use serde_json::{Map, Value, json};
 
@@ -691,4 +691,27 @@ fn claude_code_stops_take_context() {
         panic!()
     };
     assert_eq!(x_stop.add_context("x"), None);
+}
+
+#[test]
+fn claude_code_replaces_a_tool_output() {
+    let c = payload::<ClaudeCode>("PostToolUse");
+    let output = json!({"stdout": "redacted", "exitCode": 0});
+    assert_eq!(
+        parsed(&c.post_tool_use().unwrap().replace_output(output.clone())),
+        json!({"hookSpecificOutput": {
+            "hookEventName": "PostToolUse",
+            "updatedToolOutput": output
+        }})
+    );
+    let any_c = any(AnyHarness::ClaudeCode, "PostToolUse");
+    let AnyView::PostToolUse(post) = any_c.view() else {
+        panic!()
+    };
+    assert!(post.replace_output(json!("x")).is_some());
+    let any_x = any(AnyHarness::Codex, "PostToolUse");
+    let AnyView::PostToolUse(post) = any_x.view() else {
+        panic!()
+    };
+    assert_eq!(post.replace_output(json!("x")), None);
 }

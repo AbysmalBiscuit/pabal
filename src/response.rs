@@ -248,6 +248,20 @@ pub trait Block {
     fn block(&self, reason: &str) -> Response;
 }
 
+/// Replaces the tool's output before the model sees it. Only Claude Code's
+/// `PostToolUse` has it, for every tool. Claude Code keeps the original
+/// output when the new one does not match the tool's output shape:
+///
+/// ```compile_fail
+/// use pabal::{Codex, Payload, ReplaceOutput};
+/// let p = Payload::<Codex>::parse(r#"{"hook_event_name":"PostToolUse"}"#).unwrap();
+/// p.post_tool_use().unwrap().replace_output(serde_json::json!("x"));
+/// ```
+pub trait ReplaceOutput {
+    /// The response that gives the model `output` in place of the tool's.
+    fn replace_output(&self, output: Value) -> Response;
+}
+
 impl<H: Harness> Deny for PreToolUse<'_, H> {
     fn deny(&self, reason: &str) -> Response {
         Response::deny_pre_tool_use(H::KIND, reason)
@@ -521,6 +535,28 @@ any_add_context! {
     AnyStop [ClaudeCode] [Codex Cursor Antigravity Grok];
     AnySubagentStop [ClaudeCode] [Codex Cursor Grok];
     AnySubagentStart [ClaudeCode Codex] [Cursor Grok];
+}
+
+impl ReplaceOutput for PostToolUse<'_, ClaudeCode> {
+    fn replace_output(&self, output: Value) -> Response {
+        hook_specific(
+            "PostToolUse",
+            Map::from_iter([("updatedToolOutput".to_owned(), output)]),
+        )
+    }
+}
+
+impl AnyPostToolUse<'_> {
+    /// [`ReplaceOutput::replace_output`], or `None` on a harness without it.
+    pub fn replace_output(&self, output: Value) -> Option<Response> {
+        match self {
+            AnyPostToolUse::ClaudeCode(v) => Some(v.replace_output(output)),
+            AnyPostToolUse::Codex(_)
+            | AnyPostToolUse::Cursor(_)
+            | AnyPostToolUse::Antigravity(_)
+            | AnyPostToolUse::Grok(_) => None,
+        }
+    }
 }
 
 impl Deny for AnyPreToolUse<'_> {
