@@ -1,0 +1,22 @@
+{
+  "session_id": "0199a-root",
+  "thread_id": "th1",
+  "turn_id": "t1",
+  "request_id": "req1",
+  "attempt_number": 1,
+  "kind": "sampling",
+  "model": "gpt-5",
+  "cwd": "/home/user/my-project",
+  "transcript_path": "/home/user/.codex/sessions/rollout.jsonl",
+  "hook_event_name": "PostModelRequest",
+  "status": "completed",
+  "response_id": "resp1",
+  "error": null,
+  "token_usage": {
+    "input_tokens": 1200,
+    "cached_input_tokens": 800,
+    "output_tokens": 150,
+    "reasoning_output_tokens": 40,
+    "total_tokens": 1350
+  }
+}

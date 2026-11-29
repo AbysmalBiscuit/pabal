@@ -86,7 +86,7 @@ Antigravity's `rewrite_input` merges the new keys into the call's arguments, so 
 
 Grok delivers `add_context` text after the call has run, beside its result. It ignores context on `SessionStart`, `UserPromptSubmit` and `SubagentStart`, so `add_context` does not compile on those Grok views and returns `None` on their `Any*` views.
 
-`block` keeps the agent from ending its turn and gives it the reason as its next prompt. On `AnyStop` and `AnySubagentStop` it returns `None` where this table says no.
+On `Stop` and `SubagentStop`, `block` keeps the agent from ending its turn and gives it the reason as its next prompt. On `AnyStop` and `AnySubagentStop` it returns `None` where this table says no.
 
 | Event | Claude Code | Codex | Cursor | Antigravity | Grok |
 |---|---|---|---|---|---|
@@ -95,7 +95,19 @@ Grok delivers `add_context` text after the call has run, beside its result. It i
 
 Claude Code also takes `add_context` on `Stop` and `SubagentStop`. The agent gets the text as feedback and keeps running. On `AnyStop` and `AnySubagentStop` it returns `None` on the other harnesses.
 
-Claude Code's `PostToolUse` view also has `replace_output`, which gives the model a new tool output. Its `UserPromptSubmit` view has `reject_prompt`, which stops the prompt and shows the reason to the user. On `AnyPostToolUse` and `AnyUserPromptSubmit` both return `None` on the other harnesses.
+Claude Code's `PostToolUse` view also has `replace_output`, which gives the model a new tool output. On `AnyPostToolUse` it returns `None` on the other harnesses.
+
+Every `UserPromptSubmit` view and Cursor's `beforeSubmitPrompt` view have `reject_prompt`, which stops the prompt and shows the reason to the user. Only Claude Code also has `reject_and_hide_prompt`, which leaves the original prompt out of that message. On `AnyUserPromptSubmit` it returns `None` on the other harnesses.
+
+Claude Code and Codex take these answers on other events. Grok also takes the `PostToolUse` `block`. Nobody has run the Grok and Cursor answers against their CLIs. `AnyPostToolUse::block` returns `None` on Cursor and Antigravity.
+
+| Event | Answer | Claude Code | Codex |
+|---|---|---|---|
+| `UserPromptSubmit` | `reject_prompt` | Drops the prompt and shows the reason to the user. | Drops the prompt and shows the reason. |
+| `PostToolUse` | `block` | The tool has run. Claude reads the reason beside the result. | The tool has run. Codex gives the reason to the model as feedback. |
+| `PermissionRequest` | `deny`, `allow_skipping_prompt` | A deny tells Claude why. An allow grants the permission. | A deny from any hook wins. Otherwise an allow approves the request without the user's prompt. |
+
+Codex's `PostToolUse` schema lists `updatedMCPToolOutput`, but Codex rejects it, so `pabal` does not offer it.
 
 Claude Code's `PreSkillShellCommand` fires before a skill or command runs a shell command from its text. Its view reads the command through `tool()` and offers only `deny`: Claude Code reads `ask` and `defer` as a refusal too, and never applies a rewritten input.
 
