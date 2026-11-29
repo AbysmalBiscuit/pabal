@@ -20,7 +20,7 @@ The Cursor CLI also runs hooks configured for Claude Code, and sends them its ow
 
 Grok also runs hooks from Claude Code's `settings.json` and Cursor's `hooks.json`, and sends them its own payloads. Its `hook_event_name` carries Claude Code's event names, so `AnyHarness::infer` tells it apart by its camelCase `hookEventName` and `workspaceRoot` keys; a hook pinned to another harness with an explicit harness keeps reading it as that harness.
 
-Antigravity leaves the event out of its payload. Have each hook command in `hooks.json` name its event, for example `my-hook --event PreToolUse`, and parse with `Payload::<Antigravity>::parse_named(event, stdin)`.
+Antigravity before 1.5 leaves the event out of its payload, and `pabal` reads the event only from the hook command. Have each hook command in `hooks.json` name its event, for example `my-hook --event PreToolUse`, and parse with `Payload::<Antigravity>::parse_named(event, stdin)`.
 
 ## Example
 
@@ -78,9 +78,11 @@ The answers a `PreToolUse` view offers on each harness. On `AnyPreToolUse` the m
 |---|---|---|---|---|---|
 | `deny` | yes | yes | yes | yes | yes |
 | `ask` | yes | no | no | yes | yes |
-| `allow_skipping_prompt` | yes | no | no | no | no |
+| `allow_skipping_prompt` | yes | no | no | yes | no |
 | `add_context` | yes | yes | yes | no | yes |
-| `rewrite_input` | yes | yes | yes | no | yes |
+| `rewrite_input` | yes | yes | yes | yes | yes |
+
+Antigravity's `rewrite_input` merges the new keys into the call's arguments, so it can add or replace a key but not remove one. Its answer has no context field, so it drops the context. Its `allow_skipping_prompt` answers `auto_approve`, which still honors the user's explicit rules.
 
 Grok delivers `add_context` text after the call has run, beside its result. It ignores context on `SessionStart`, `UserPromptSubmit` and `SubagentStart`, so `add_context` does not compile on those Grok views and returns `None` on their `Any*` views.
 
@@ -88,7 +90,7 @@ Grok delivers `add_context` text after the call has run, beside its result. It i
 
 | Event | Claude Code | Codex | Cursor | Antigravity | Grok |
 |---|---|---|---|---|---|
-| `Stop` | yes | yes | yes | no | yes |
+| `Stop` | yes | yes | yes | yes | yes |
 | `SubagentStop` | yes | yes | no | not sent | yes |
 
 ## Exhaustive enums and semver

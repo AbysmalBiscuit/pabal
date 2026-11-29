@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use pabal::{
-    AntigravityView, AnyHarness, AnyPayload, ClaudeCode, ClaudeCodeView, CodexView, CursorView,
-    Edit, Fields, GrokView, Payload, Tool,
+    AntigravityView, AnyEvent, AnyHarness, AnyPayload, AnyView, ClaudeCode, ClaudeCodeView,
+    CodexView, CursorView, Edit, EventKind, Fields, GrokView, Payload, Tool,
 };
 use serde_json::Value;
 
@@ -185,6 +185,7 @@ fn every_consumer_event_has_a_fixture() {
             "workspaceOpen",
         ]),
         ("antigravity", &[
+            "SessionStart",
             "PreToolUse",
             "PostToolUse",
             "PreInvocation",
@@ -398,4 +399,16 @@ fn grok_tools_read_the_recorded_inputs() {
             input: &serde_json::json!({"title": "x"})
         })
     );
+}
+
+#[test]
+fn antigravity_session_start_is_the_shared_session_start() {
+    let text = std::fs::read_to_string(root().join("antigravity/SessionStart/agy.json")).unwrap();
+    let payload = AnyPayload::parse_named(AnyHarness::Antigravity, "SessionStart", &text).unwrap();
+    let AnyPayload::Antigravity(p) = &payload else {
+        panic!()
+    };
+    assert_eq!(p.event().to_any(), AnyEvent::SessionStart);
+    assert!(matches!(payload.view(), AnyView::SessionStart(_)));
+    assert_eq!(payload.cwd(), Some(Path::new("/home/user/project")));
 }

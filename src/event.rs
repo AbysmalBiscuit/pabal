@@ -113,6 +113,7 @@ pub enum CursorEvent {
 #[derive(Debug, Clone, PartialEq, Eq, strum::EnumString, strum::Display, strum::EnumIter)]
 #[allow(missing_docs, reason = "each variant is its config name")]
 pub enum AntigravityEvent {
+    SessionStart,
     PreToolUse,
     PostToolUse,
     PreInvocation,
@@ -210,6 +211,7 @@ impl EventKind for AntigravityEvent {
 
     fn to_any(&self) -> AnyEvent {
         match self {
+            Self::SessionStart => AnyEvent::SessionStart,
             Self::PreToolUse => AnyEvent::PreToolUse,
             Self::PostToolUse => AnyEvent::PostToolUse,
             Self::Stop => AnyEvent::Stop,
@@ -315,7 +317,7 @@ mod tests {
         assert_eq!(ClaudeCodeEvent::known().len(), 33);
         assert_eq!(CodexEvent::known().len(), 12);
         assert_eq!(CursorEvent::known().len(), 21);
-        assert_eq!(AntigravityEvent::known().len(), 5);
+        assert_eq!(AntigravityEvent::known().len(), 6);
         assert_eq!(GrokEvent::known().len(), 15);
         assert!(!CodexEvent::known().contains(&CodexEvent::Other(String::new())));
     }
@@ -345,6 +347,10 @@ mod tests {
             AnyEvent::Other("beforeShellExecution".into())
         );
         assert_eq!(AntigravityEvent::Stop.to_any(), AnyEvent::Stop);
+        assert_eq!(
+            AntigravityEvent::SessionStart.to_any(),
+            AnyEvent::SessionStart
+        );
         assert_eq!(GrokEvent::PostCompact.to_any(), AnyEvent::PostCompact);
         assert_eq!(
             GrokEvent::StopCancelled.to_any(),

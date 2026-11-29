@@ -7,13 +7,14 @@ use crate::{
     AntigravityEvent, Payload, Tool,
     payload::text,
     tool::field,
-    view::{AntigravityView, PostToolUse, PreToolUse, Raw, Stop},
+    view::{AntigravityView, PostToolUse, PreToolUse, Raw, SessionStart, Stop},
 };
 
 /// Google Antigravity.
 ///
-/// Antigravity leaves the event out of the payload, so parse its stdin with
-/// [`Payload::parse_named`], naming the event the hook was configured for.
+/// Antigravity before 1.5 leaves the event out of the payload, so parse its
+/// stdin with [`Payload::parse_named`], naming the event the hook was
+/// configured for.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Antigravity;
 
@@ -25,7 +26,7 @@ impl Harness for Antigravity {
 
     const KEYS: Keys = Keys {
         session_id: &["conversationId"],
-        cwd: &[],
+        cwd: &["cwd"],
         transcript_path: &["transcriptPath"],
         agent_id: &[],
         agent_type: &[],
@@ -53,6 +54,7 @@ impl Harness for Antigravity {
 
     fn view(payload: &Payload<Self>) -> AntigravityView<'_> {
         match payload.event() {
+            AntigravityEvent::SessionStart => AntigravityView::SessionStart(SessionStart(payload)),
             AntigravityEvent::PreToolUse => AntigravityView::PreToolUse(PreToolUse(payload)),
             AntigravityEvent::PostToolUse => AntigravityView::PostToolUse(PostToolUse(payload)),
             AntigravityEvent::PreInvocation => AntigravityView::PreInvocation(Raw(payload)),

@@ -1,6 +1,6 @@
 use pabal::{
     AddContext, Allow, Antigravity, AnyHarness, AnyPayload, AnyView, Ask, Block, ClaudeCode, Codex,
-    Cursor, Deny, Fields, Harness, Payload, Response,
+    Cursor, Deny, Fields, Harness, Payload, Response, RewriteInput,
 };
 use serde_json::{Map, Value, json};
 
@@ -331,6 +331,15 @@ fn antigravity_decides_with_its_decision_envelope() {
         json!({"decision": "ask", "reason": "sure?"})
     );
     assert_eq!(
+        parsed(&pre.allow_skipping_prompt()),
+        json!({"decision": "auto_approve"})
+    );
+    let input = Map::from_iter([("CommandLine".to_owned(), json!("cargo nextest run"))]);
+    assert_eq!(
+        parsed(&pre.rewrite_input(input, Some("dropped"))),
+        json!({"decision": "allow", "overwrite": {"CommandLine": "cargo nextest run"}})
+    );
+    assert_eq!(
         Response::deny_pre_tool_use(AnyHarness::Antigravity, "use devrun"),
         pre.deny("use devrun")
     );
@@ -343,14 +352,28 @@ fn any_view_offers_antigravity_only_what_it_honors() {
         panic!()
     };
     assert_eq!(parsed(&pre.ask("sure?").unwrap())["decision"], "ask");
-    assert_eq!(pre.allow_skipping_prompt(), None);
+    assert_eq!(
+        parsed(&pre.allow_skipping_prompt().unwrap())["decision"],
+        "auto_approve"
+    );
     assert_eq!(pre.add_context("x"), None);
-    assert_eq!(pre.rewrite_input(Map::new(), Some("x")), None);
+    assert_eq!(
+        parsed(&pre.rewrite_input(Map::new(), None).unwrap())["decision"],
+        "allow"
+    );
     let p = AnyPayload::parse_named(AnyHarness::Antigravity, "PostToolUse", "{}").unwrap();
     let AnyView::PostToolUse(post) = p.view() else {
         panic!()
     };
     assert_eq!(post.add_context("x"), None);
+    let p = AnyPayload::parse_named(AnyHarness::Antigravity, "SessionStart", "{}").unwrap();
+    let AnyView::SessionStart(start) = p.view() else {
+        panic!()
+    };
+    assert_eq!(
+        start.add_context("tasks: none").map(|r| parsed(&r)),
+        Some(json!({"injectSteps": [{"systemMessage": {"systemMessage": "tasks: none"}}]}))
+    );
 }
 
 fn fixture(harness: AnyHarness, rel: &str) -> AnyPayload {
@@ -486,11 +509,28 @@ fn stops_without_a_block_answer_none() {
         panic!()
     };
     assert_eq!(stop.block("finish the todos"), None);
+}
+
+#[test]
+fn antigravity_blocks_a_stop_with_continue() {
+    let p = payload::<Antigravity>("Stop");
+    assert_eq!(
+        parsed(&p.stop().unwrap().block("finish the todos")),
+        json!({"decision": "continue", "reason": "finish the todos"})
+    );
+    assert_eq!(
+        parsed(&p.stop().unwrap().block(" "))["reason"],
+        "A hook blocked this stop; keep working."
+    );
     let p = AnyPayload::parse_named(AnyHarness::Antigravity, "Stop", "{}").unwrap();
     let AnyView::Stop(stop) = p.view() else {
         panic!()
     };
-    assert_eq!(stop.block("finish the todos"), None);
+    assert_eq!(
+        stop.block("finish the todos")
+            .map(|r| parsed(&r)["decision"].clone()),
+        Some(json!("continue"))
+    );
 }
 
 #[test]

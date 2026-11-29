@@ -89,7 +89,8 @@ macro_rules! shared_views {
 }
 
 shared_views! {
-    SessionStart AnySessionStart HasSessionStart session_start [ClaudeCode Codex Cursor Grok];
+    SessionStart AnySessionStart HasSessionStart session_start
+        [ClaudeCode Codex Cursor Antigravity Grok];
     SessionEnd AnySessionEnd HasSessionEnd session_end [ClaudeCode Codex Cursor Grok];
     UserPromptSubmit AnyUserPromptSubmit HasUserPromptSubmit user_prompt_submit
         [ClaudeCode Codex Cursor Grok];
@@ -280,6 +281,7 @@ pub enum CursorView<'a> {
 #[derive(Debug, Clone, Copy)]
 #[allow(missing_docs, reason = "each variant is its config name")]
 pub enum AntigravityView<'a> {
+    SessionStart(SessionStart<'a, Antigravity>),
     PreToolUse(PreToolUse<'a, Antigravity>),
     PostToolUse(PostToolUse<'a, Antigravity>),
     PreInvocation(Raw<'a, Antigravity>),
