@@ -55,6 +55,8 @@ impl Harness for Codex {
             CodexEvent::SubagentStop => CodexView::SubagentStop(SubagentStop(payload)),
             CodexEvent::PreCompact => CodexView::PreCompact(PreCompact(payload)),
             CodexEvent::PostCompact => CodexView::PostCompact(PostCompact(payload)),
+            CodexEvent::PreModelRequest => CodexView::PreModelRequest(Raw(payload)),
+            CodexEvent::PostModelRequest => CodexView::PostModelRequest(Raw(payload)),
             CodexEvent::Other(_) => CodexView::Other(Raw(payload)),
         }
     }

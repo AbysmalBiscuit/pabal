@@ -247,6 +247,8 @@ pub enum CodexView<'a> {
     SubagentStop(SubagentStop<'a, Codex>),
     PreCompact(PreCompact<'a, Codex>),
     PostCompact(PostCompact<'a, Codex>),
+    PreModelRequest(Raw<'a, Codex>),
+    PostModelRequest(Raw<'a, Codex>),
     Other(Raw<'a, Codex>),
 }
 

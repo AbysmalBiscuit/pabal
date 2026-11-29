@@ -1,6 +1,7 @@
 use pabal::{
     AddContext, Allow, Antigravity, AnyHarness, AnyPayload, AnyView, Ask, Block, ClaudeCode, Codex,
-    Cursor, Deny, Fields, Harness, Payload, RejectPrompt, ReplaceOutput, Response, RewriteInput,
+    Cursor, Deny, Fields, Grok, Harness, Payload, RejectAndHidePrompt, RejectPrompt, ReplaceOutput,
+    Response, RewriteInput,
 };
 use serde_json::{Map, Value, json};
 
@@ -555,6 +556,65 @@ fn a_blank_block_reason_is_replaced() {
     assert!(reasons.iter().all(|r| r == &reasons[0]), "{reasons:?}");
 }
 
+#[test]
+fn codex_rejects_prompts_blocks_tool_results_and_decides_permission_requests() {
+    let prompt = payload::<Codex>("UserPromptSubmit");
+    let tool = payload::<Codex>("PostToolUse");
+    let permission = payload::<Codex>("PermissionRequest");
+    assert_eq!(
+        parsed(
+            &prompt
+                .user_prompt_submit()
+                .unwrap()
+                .reject_prompt("slow down")
+        ),
+        json!({"decision": "block", "reason": "slow down"})
+    );
+    assert_eq!(
+        parsed(&tool.post_tool_use().unwrap().block("output looked wrong")),
+        json!({"decision": "block", "reason": "output looked wrong"})
+    );
+    assert_eq!(
+        parsed(&permission.permission_request().unwrap().deny("no network")),
+        json!({"hookSpecificOutput": {
+            "hookEventName": "PermissionRequest",
+            "decision": {"behavior": "deny", "message": "no network"}
+        }})
+    );
+    assert_eq!(
+        parsed(
+            &permission
+                .permission_request()
+                .unwrap()
+                .allow_skipping_prompt()
+        ),
+        json!({"hookSpecificOutput": {
+            "hookEventName": "PermissionRequest",
+            "decision": {"behavior": "allow"}
+        }})
+    );
+}
+
+#[test]
+fn codex_replaces_blank_reasons_on_the_new_answers() {
+    let prompt = payload::<Codex>("UserPromptSubmit");
+    let tool = payload::<Codex>("PostToolUse");
+    let permission = payload::<Codex>("PermissionRequest");
+    assert_eq!(
+        parsed(&prompt.user_prompt_submit().unwrap().reject_prompt(" "))["reason"],
+        "A hook rejected this prompt."
+    );
+    assert_eq!(
+        parsed(&tool.post_tool_use().unwrap().block(""))["reason"],
+        "A hook flagged this tool result."
+    );
+    assert_eq!(
+        parsed(&permission.permission_request().unwrap().deny("\t"))["hookSpecificOutput"]["decision"]
+            ["message"],
+        "Denied by a hook."
+    );
+}
+
 /// Each envelope here is one the `grok` CLI honors: the deny blocks the call
 /// and tells the model the reason, the ask raises the permission prompt, and
 /// both contexts reach the model beside the call's result.
@@ -659,6 +719,35 @@ fn claude_code_denies_a_skill_shell_command() {
 }
 
 #[test]
+fn claude_code_blocks_tool_results_and_decides_permission_requests() {
+    let tool = payload::<ClaudeCode>("PostToolUse");
+    let permission = payload::<ClaudeCode>("PermissionRequest");
+    assert_eq!(
+        parsed(&tool.post_tool_use().unwrap().block("output looked wrong")),
+        json!({"decision": "block", "reason": "output looked wrong"})
+    );
+    assert_eq!(
+        parsed(&permission.permission_request().unwrap().deny("no network")),
+        json!({"hookSpecificOutput": {
+            "hookEventName": "PermissionRequest",
+            "decision": {"behavior": "deny", "message": "no network"}
+        }})
+    );
+    assert_eq!(
+        parsed(
+            &permission
+                .permission_request()
+                .unwrap()
+                .allow_skipping_prompt()
+        ),
+        json!({"hookSpecificOutput": {
+            "hookEventName": "PermissionRequest",
+            "decision": {"behavior": "allow"}
+        }})
+    );
+}
+
+#[test]
 fn claude_code_stops_take_context() {
     let stop = payload::<ClaudeCode>("Stop");
     let sub = payload::<ClaudeCode>("SubagentStop");
@@ -721,11 +810,11 @@ fn claude_code_rejects_a_prompt() {
     let c = payload::<ClaudeCode>("UserPromptSubmit");
     let submit = c.user_prompt_submit().unwrap();
     assert_eq!(
-        parsed(&submit.reject_prompt("no secrets", false)),
+        parsed(&submit.reject_prompt("no secrets")),
         json!({"decision": "block", "reason": "no secrets"})
     );
     assert_eq!(
-        parsed(&submit.reject_prompt("no secrets", true)),
+        parsed(&submit.reject_and_hide_prompt("no secrets")),
         json!({
             "decision": "block",
             "reason": "no secrets",
@@ -735,11 +824,97 @@ fn claude_code_rejects_a_prompt() {
             }
         })
     );
-    let blank = parsed(&submit.reject_prompt(" ", false));
+    let blank = parsed(&submit.reject_prompt(" "));
     assert!(!blank["reason"].as_str().unwrap().trim().is_empty());
     let any_x = any(AnyHarness::Codex, "UserPromptSubmit");
     let AnyView::UserPromptSubmit(x) = any_x.view() else {
         panic!()
     };
-    assert_eq!(x.reject_prompt("no", false), None);
+    assert_eq!(x.reject_and_hide_prompt("no"), None);
+}
+
+#[test]
+fn any_views_reject_prompts_and_block_tool_results_where_the_harness_can() {
+    for h in [AnyHarness::ClaudeCode, AnyHarness::Codex, AnyHarness::Grok] {
+        let p = any(h, "UserPromptSubmit");
+        let AnyView::UserPromptSubmit(v) = p.view() else {
+            panic!()
+        };
+        assert_eq!(
+            parsed(&v.reject_prompt("slow down")),
+            json!({"decision": "block", "reason": "slow down"})
+        );
+        let p = any(h, "PostToolUse");
+        let AnyView::PostToolUse(v) = p.view() else {
+            panic!()
+        };
+        assert_eq!(
+            v.block("slow down").map(|r| parsed(&r)),
+            Some(json!({"decision": "block", "reason": "slow down"}))
+        );
+    }
+
+    let p = any(AnyHarness::Cursor, "beforeSubmitPrompt");
+    let AnyView::UserPromptSubmit(v) = p.view() else {
+        panic!()
+    };
+    assert_eq!(
+        parsed(&v.reject_prompt("slow down")),
+        json!({"continue": false, "user_message": "slow down"})
+    );
+
+    let p = any(AnyHarness::Cursor, "postToolUse");
+    let AnyView::PostToolUse(v) = p.view() else {
+        panic!()
+    };
+    assert_eq!(v.block("x"), None);
+
+    let p = AnyPayload::parse_named(AnyHarness::Antigravity, "PostToolUse", "{}").unwrap();
+    let AnyView::PostToolUse(v) = p.view() else {
+        panic!()
+    };
+    assert_eq!(v.block("x"), None);
+}
+
+#[test]
+fn grok_and_cursor_replace_blank_reasons() {
+    let grok = payload::<Grok>("UserPromptSubmit");
+    let cursor = payload::<Cursor>("beforeSubmitPrompt");
+    let tool = payload::<Grok>("PostToolUse");
+    assert_eq!(
+        parsed(&grok.user_prompt_submit().unwrap().reject_prompt(" "))["reason"],
+        "A hook rejected this prompt."
+    );
+    assert_eq!(
+        parsed(&cursor.user_prompt_submit().unwrap().reject_prompt(""))["user_message"],
+        "A hook rejected this prompt."
+    );
+    assert_eq!(
+        parsed(&tool.post_tool_use().unwrap().block(""))["reason"],
+        "A hook flagged this tool result."
+    );
+}
+
+#[test]
+fn any_permission_request_denies_and_allows_on_both_harnesses() {
+    for h in [AnyHarness::ClaudeCode, AnyHarness::Codex] {
+        let p = any(h, "PermissionRequest");
+        let AnyView::PermissionRequest(v) = p.view() else {
+            panic!()
+        };
+        assert_eq!(
+            parsed(&v.deny("no network")),
+            json!({"hookSpecificOutput": {
+                "hookEventName": "PermissionRequest",
+                "decision": {"behavior": "deny", "message": "no network"}
+            }})
+        );
+        assert_eq!(
+            parsed(&v.allow_skipping_prompt()),
+            json!({"hookSpecificOutput": {
+                "hookEventName": "PermissionRequest",
+                "decision": {"behavior": "allow"}
+            }})
+        );
+    }
 }

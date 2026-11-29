@@ -1,14 +1,23 @@
 import { expect, test } from "bun:test";
 import { antigravityEvents, claudeEvents, claudeRequiredFields, codexEvents, cursorEvents, diff, grokEvents } from "./drift";
 
-test("codexEvents maps input schema file names", () => {
+test("codexEvents reads hook_event_name from the input schemas", () => {
   expect(
-    codexEvents([
-      "pre-tool-use.command.input.schema.json",
-      "session-end.command.input.schema.json",
-      "stop.command.output.schema.json",
-    ]),
-  ).toEqual(["PreToolUse", "SessionEnd"]);
+    codexEvents({
+      "pre-tool-use.command.input.schema.json": {
+        properties: { hook_event_name: { const: "PreToolUse", type: "string" } },
+      },
+      "model-request.command.input.schema.json": {
+        oneOf: [
+          { properties: { hook_event_name: { enum: ["PreModelRequest"], type: "string" } } },
+          { properties: { hook_event_name: { enum: ["PostModelRequest"], type: "string" } } },
+        ],
+      },
+      "stop.command.output.schema.json": {
+        properties: { hook_event_name: { const: "Stop" } },
+      },
+    }),
+  ).toEqual(["PreToolUse", "PreModelRequest", "PostModelRequest"]);
 });
 
 test("claudeEvents reads HOOK_EVENTS", () => {
