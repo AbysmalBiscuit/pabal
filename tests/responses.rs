@@ -377,6 +377,30 @@ fn any_view_offers_antigravity_only_what_it_honors() {
     );
 }
 
+#[test]
+fn antigravity_invocations_add_context_with_inject_steps() {
+    let expected = json!({"injectSteps": [{"systemMessage": {"systemMessage": "lint first"}}]});
+    let read = |event: &str| {
+        let path = format!(
+            "{}/tests/fixtures/antigravity/{event}/agy.json",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        std::fs::read_to_string(path).unwrap()
+    };
+    let pre = Payload::<Antigravity>::parse(&read("PreInvocation")).unwrap();
+    assert_eq!(
+        parsed(&pre.pre_invocation().unwrap().add_context("lint first")),
+        expected
+    );
+    assert!(pre.post_invocation().is_none());
+    let post = Payload::<Antigravity>::parse(&read("PostInvocation")).unwrap();
+    assert_eq!(
+        parsed(&post.post_invocation().unwrap().add_context("lint first")),
+        expected
+    );
+    assert!(post.pre_invocation().is_none());
+}
+
 fn fixture(harness: AnyHarness, rel: &str) -> AnyPayload {
     let path = format!("{}/tests/fixtures/{rel}", env!("CARGO_MANIFEST_DIR"));
     AnyPayload::parse(harness, &std::fs::read_to_string(path).unwrap()).unwrap()

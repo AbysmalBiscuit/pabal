@@ -6,8 +6,8 @@ use std::ops::Deref;
 use serde_json::Value;
 
 use crate::{
-    Antigravity, AnyEvent, AnyPayload, ClaudeCode, ClaudeCodeEvent, Codex, Cursor, CursorEvent,
-    EventKind, Fields, Grok, Harness, Payload, ToolCall, payload::text,
+    Antigravity, AntigravityEvent, AnyEvent, AnyPayload, ClaudeCode, ClaudeCodeEvent, Codex,
+    Cursor, CursorEvent, EventKind, Fields, Grok, Harness, Payload, ToolCall, payload::text,
 };
 
 /// A view of an event this crate does not model; the payload is all it has.
@@ -135,6 +135,8 @@ harness_views! {
     ClaudeCode ClaudeCodeEvent "PreSkillShellCommand" PreSkillShellCommand pre_skill_shell_command;
     Cursor CursorEvent "beforeShellExecution" BeforeShellExecution before_shell_execution;
     Cursor CursorEvent "beforeMCPExecution" BeforeMcpExecution before_mcp_execution;
+    Antigravity AntigravityEvent "PreInvocation" PreInvocation pre_invocation;
+    Antigravity AntigravityEvent "PostInvocation" PostInvocation post_invocation;
 }
 
 /// A Claude Code `PostToolBatch` payload: several tool calls at once.
@@ -288,8 +290,8 @@ pub enum AntigravityView<'a> {
     SessionStart(SessionStart<'a, Antigravity>),
     PreToolUse(PreToolUse<'a, Antigravity>),
     PostToolUse(PostToolUse<'a, Antigravity>),
-    PreInvocation(Raw<'a, Antigravity>),
-    PostInvocation(Raw<'a, Antigravity>),
+    PreInvocation(PreInvocation<'a>),
+    PostInvocation(PostInvocation<'a>),
     Stop(Stop<'a, Antigravity>),
     Other(Raw<'a, Antigravity>),
 }

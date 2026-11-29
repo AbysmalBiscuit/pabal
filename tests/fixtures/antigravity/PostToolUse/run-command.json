@@ -1,20 +1,22 @@
 {
-  "artifactDirectoryPath": "/home/user/.gemini/antigravity-cli/brain/b1aed54b-b201-4432-aaa4-c4403f2863e6",
-  "conversationId": "b1aed54b-b201-4432-aaa4-c4403f2863e6",
+  "artifactDirectoryPath": "/home/user/.gemini/antigravity-cli/brain/c524b363-03c6-45f7-ad3f-f42c2e9f0fe4",
+  "conversationId": "c524b363-03c6-45f7-ad3f-f42c2e9f0fe4",
+  "cwd": "/home/user/project",
   "error": "",
-  "modelName": "gemini-3.8-flash-low",
-  "stepIdx": 2,
+  "hookEventName": "PostToolUse",
+  "lastUserInput": "Do these steps in order, one tool call per step. 1) Create the file notes.txt in the workspace containing the single line 'hello' with your file-writing tool. 2) Read notes.txt with your file-reading tool. 3) Change 'hello' to 'bye' in notes.txt with your file-editing tool (not a full rewrite). 4) Run the shell command `ls` with your command tool. Finally, report the exact text of Marker A and Marker B if any system message gave them to you; otherwise say 'no markers'.",
+  "modelName": "gemini-4-hydrogen-medium",
+  "stepIdx": 15,
   "toolCall": {
     "args": {
       "CommandLine": "ls",
-      "Cwd": "/home/user/project",
       "WaitMsBeforeAsync": 5000,
-      "toolAction": "Listing directory contents",
-      "toolSummary": "Run ls"
+      "toolSummary": "List workspace files"
     },
+    "id": "call_15078837902155579339",
     "name": "run_command"
   },
-  "transcriptPath": "/home/user/.gemini/antigravity-cli/brain/b1aed54b-b201-4432-aaa4-c4403f2863e6/.system_generated/logs/transcript_full.jsonl",
+  "transcriptPath": "/home/user/.gemini/antigravity-cli/brain/c524b363-03c6-45f7-ad3f-f42c2e9f0fe4/.system_generated/logs/transcript_full.jsonl",
   "workspacePaths": [
     "/home/user/project"
   ]
