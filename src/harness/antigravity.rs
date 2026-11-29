@@ -32,19 +32,20 @@ impl Harness for Antigravity {
         agent_id: &[],
         agent_type: &[],
         agent: &[],
-        tool_use_id: &[],
+        tool_use_id: &["/toolCall/id"],
     };
     const KIND: AnyHarness = AnyHarness::Antigravity;
 
-    fn tool<'a>(payload: &'a Value, _cwd: Option<&'a Path>) -> Option<Tool<'a>> {
+    fn tool<'a>(payload: &'a Value, cwd: Option<&'a Path>) -> Option<Tool<'a>> {
         let call = payload.get("toolCall")?;
         let name = text(call, "name")?;
         let args = field(call, "args");
         let known = match name {
             "run_command" => {
-                let cwd = text(args, "Cwd").map(Path::new);
+                let cwd = text(args, "Cwd").map(Path::new).or(cwd);
                 Tool::shell(args, "CommandLine", cwd, None)
             }
+            "write_file" | "edit_file" => Tool::write(args, "Path"),
             "write_to_file" | "replace_file_content" | "multi_replace_file_content" => {
                 Tool::write(args, "TargetFile")
             }

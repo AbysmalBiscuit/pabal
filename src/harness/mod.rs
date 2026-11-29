@@ -45,7 +45,8 @@ pub trait Harness: sealed::Sealed + Sized + 'static {
 }
 
 /// The payload keys a harness spells each [`Fields`](crate::Fields) accessor
-/// with. The accessor reads the first key that holds a non-empty string.
+/// with. The accessor reads the first key that holds a non-empty string. A key
+/// that starts with `/` is a JSON pointer into the payload.
 #[doc(hidden)]
 #[derive(Debug)]
 pub struct Keys {

@@ -214,9 +214,16 @@ pub(crate) fn text<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
     v.get(key)?.as_str().filter(|s| !s.is_empty())
 }
 
-/// The first of `keys` that holds a non-empty string.
+/// The first of `keys` that holds a non-empty string. A key starting with `/`
+/// is a JSON pointer.
 fn first<'a>(v: &'a Value, keys: &[&str]) -> Option<&'a str> {
-    keys.iter().find_map(|key| text(v, key))
+    keys.iter().find_map(|key| {
+        if key.starts_with('/') {
+            v.pointer(key)?.as_str().filter(|s| !s.is_empty())
+        } else {
+            text(v, key)
+        }
+    })
 }
 
 #[cfg(test)]
