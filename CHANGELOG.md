@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.4.0](https://github.com/AbysmalBiscuit/pabal/compare/v0.3.0...v0.4.0) (2026-11-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* add Codex model-request events and more hook answers ([#29](https://github.com/AbysmalBiscuit/pabal/issues/29))
+* add Claude Code's PreSkillShellCommand ([#28](https://github.com/AbysmalBiscuit/pabal/issues/28))
+* add Antigravity's SessionStart and answers ([#26](https://github.com/AbysmalBiscuit/pabal/issues/26))
+
+### Features
+
+* add Antigravity's SessionStart and answers ([#26](https://github.com/AbysmalBiscuit/pabal/issues/26)) ([6358ee6](https://github.com/AbysmalBiscuit/pabal/commit/6358ee6bd207bf340ec45a436d5c08eb1921a27b))
+* add Claude Code's PreSkillShellCommand ([#28](https://github.com/AbysmalBiscuit/pabal/issues/28)) ([cd6fe79](https://github.com/AbysmalBiscuit/pabal/commit/cd6fe79e8f31cfe6e1f52708b436392cb9aadc53))
+* add Codex model-request events and more hook answers ([#29](https://github.com/AbysmalBiscuit/pabal/issues/29)) ([de4fe82](https://github.com/AbysmalBiscuit/pabal/commit/de4fe821b29c4d69fdaf6dfac6aec82b22e99e83))
+
 ## [0.3.0](https://github.com/AbysmalBiscuit/pabal/compare/v0.2.2...v0.3.0) (2026-10-12)
 
 
