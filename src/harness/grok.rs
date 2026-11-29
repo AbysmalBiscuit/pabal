@@ -30,6 +30,7 @@ impl Harness for Grok {
     // Grok sends camelCase keys and snake_case copies of some of them; the
     // camelCase key is the one it documents as authoritative.
     const KEYS: Keys = Keys {
+        event: &["hook_event_name"],
         session_id: &["sessionId", "session_id"],
         cwd: &["cwd"],
         transcript_path: &["transcriptPath", "transcript_path"],
