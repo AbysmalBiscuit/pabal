@@ -10,7 +10,8 @@ use crate::{
     view::{
         AnyPostToolUse, AnyPreToolUse, AnySessionStart, AnyStop, AnySubagentStart, AnySubagentStop,
         AnyUserPromptSubmit, BeforeMcpExecution, BeforeShellExecution, PostToolBatch, PostToolUse,
-        PreToolUse, SessionStart, Stop, SubagentStart, SubagentStop, UserPromptSubmit,
+        PreSkillShellCommand, PreToolUse, SessionStart, Stop, SubagentStart, SubagentStop,
+        UserPromptSubmit,
     },
 };
 
@@ -35,7 +36,8 @@ impl Response {
     }
 
     /// Denies a `PreToolUse` call when no payload could be parsed. Grok reads
-    /// Claude Code's envelope. On Cursor the same envelope also denies
+    /// Claude Code's envelope, and Claude Code also reads it as a deny on
+    /// `PreSkillShellCommand`. On Cursor the same envelope also denies
     /// `beforeShellExecution` and `beforeMCPExecution`.
     ///
     /// ```
@@ -52,7 +54,7 @@ impl Response {
         let reason = nonblank(reason, "Denied by a hook.");
         match harness {
             AnyHarness::ClaudeCode | AnyHarness::Codex | AnyHarness::Grok => {
-                permission("deny", Some(reason))
+                permission("PreToolUse", "deny", Some(reason))
             }
             AnyHarness::Cursor => cursor_permission("deny", reason),
             AnyHarness::Antigravity => decision("deny", reason),
@@ -76,12 +78,12 @@ fn hook_specific(event: &str, fields: Map<String, Value>) -> Response {
     Response(Some(json!({ "hookSpecificOutput": output })))
 }
 
-fn permission(decision: &str, reason: Option<&str>) -> Response {
+fn permission(event: &str, decision: &str, reason: Option<&str>) -> Response {
     let mut fields = Map::from_iter([("permissionDecision".to_owned(), json!(decision))]);
     if let Some(reason) = reason {
         fields.insert("permissionDecisionReason".to_owned(), json!(reason));
     }
-    hook_specific("PreToolUse", fields)
+    hook_specific(event, fields)
 }
 
 /// Cursor's permission envelope. The CLI reads only `user_message`, and
@@ -127,8 +129,9 @@ fn cursor_context(text: &str) -> Response {
     Response(Some(json!({ "additional_context": text })))
 }
 
-/// Blocks the tool call, telling the agent why. Only `PreToolUse` and
-/// Cursor's `beforeShellExecution` and `beforeMCPExecution` have it:
+/// Blocks the tool call, telling the agent why. Only `PreToolUse`, Claude
+/// Code's `PreSkillShellCommand` and Cursor's `beforeShellExecution` and
+/// `beforeMCPExecution` have it:
 ///
 /// ```compile_fail
 /// use pabal::{Codex, Deny, Payload};
@@ -140,11 +143,13 @@ pub trait Deny {
     fn deny(&self, reason: &str) -> Response;
 }
 
-/// Adds text to the agent's context without changing the outcome.
+/// Adds text to the agent's context. On Claude Code's `Stop` and
+/// `SubagentStop` the agent keeps running to act on it; elsewhere the outcome
+/// does not change.
 ///
 /// ```compile_fail
-/// use pabal::{AddContext, ClaudeCode, Payload};
-/// let p = Payload::<ClaudeCode>::parse("{}").unwrap();
+/// use pabal::{AddContext, Antigravity, Payload};
+/// let p = Payload::<Antigravity>::parse_named("Stop", "{}").unwrap();
 /// p.stop().unwrap().add_context("x");
 /// ```
 ///
@@ -214,6 +219,16 @@ pub trait Allow {
 /// let p = Payload::<Codex>::parse(r#"{"hook_event_name":"PostToolUse"}"#).unwrap();
 /// p.post_tool_use().unwrap().rewrite_input(Map::new(), None);
 /// ```
+///
+/// Claude Code never applies `updatedInput` on `PreSkillShellCommand`, and
+/// any value keeps the command from running:
+///
+/// ```compile_fail
+/// use pabal::{ClaudeCode, Payload, RewriteInput};
+/// use serde_json::Map;
+/// let p = Payload::<ClaudeCode>::parse(r#"{"hook_event_name":"PreSkillShellCommand"}"#).unwrap();
+/// p.pre_skill_shell_command().unwrap().rewrite_input(Map::new(), None);
+/// ```
 pub trait RewriteInput {
     /// The response that runs the call with `input`.
     fn rewrite_input(&self, input: Map<String, Value>, context: Option<&str>) -> Response;
@@ -234,15 +249,55 @@ pub trait Block {
     fn block(&self, reason: &str) -> Response;
 }
 
+/// Replaces the tool's output before the model sees it. Only Claude Code's
+/// `PostToolUse` has it, for every tool. Claude Code keeps the original
+/// output when the new one does not match the tool's output shape:
+///
+/// ```compile_fail
+/// use pabal::{Codex, Payload, ReplaceOutput};
+/// let p = Payload::<Codex>::parse(r#"{"hook_event_name":"PostToolUse"}"#).unwrap();
+/// p.post_tool_use().unwrap().replace_output(serde_json::json!("x"));
+/// ```
+pub trait ReplaceOutput {
+    /// The response that gives the model `output` in place of the tool's.
+    fn replace_output(&self, output: Value) -> Response;
+}
+
+/// Rejects the user's prompt before the agent sees it, and shows `reason` to
+/// the user. With `hide_prompt`, the message leaves out the original prompt.
+/// Only Claude Code's `UserPromptSubmit` has it:
+///
+/// ```compile_fail
+/// use pabal::{Codex, Payload, RejectPrompt};
+/// let p = Payload::<Codex>::parse(r#"{"hook_event_name":"UserPromptSubmit"}"#).unwrap();
+/// p.user_prompt_submit().unwrap().reject_prompt("no", false);
+/// ```
+pub trait RejectPrompt {
+    /// A rejection with `reason`; a blank reason becomes a fixed one.
+    fn reject_prompt(&self, reason: &str, hide_prompt: bool) -> Response;
+}
+
 impl<H: Harness> Deny for PreToolUse<'_, H> {
     fn deny(&self, reason: &str) -> Response {
         Response::deny_pre_tool_use(H::KIND, reason)
     }
 }
 
+/// Claude Code reads `ask` and `defer` as a refusal too, so this view has
+/// only `Deny`.
+impl Deny for PreSkillShellCommand<'_> {
+    fn deny(&self, reason: &str) -> Response {
+        permission(
+            "PreSkillShellCommand",
+            "deny",
+            Some(nonblank(reason, "Denied by a hook.")),
+        )
+    }
+}
+
 impl Ask for PreToolUse<'_, ClaudeCode> {
     fn ask(&self, reason: &str) -> Response {
-        permission("ask", Some(reason))
+        permission("PreToolUse", "ask", Some(reason))
     }
 }
 
@@ -250,13 +305,13 @@ impl Ask for PreToolUse<'_, ClaudeCode> {
 /// would have approved the call, naming the hook and showing `reason`.
 impl Ask for PreToolUse<'_, Grok> {
     fn ask(&self, reason: &str) -> Response {
-        permission("ask", Some(reason))
+        permission("PreToolUse", "ask", Some(reason))
     }
 }
 
 impl Allow for PreToolUse<'_, ClaudeCode> {
     fn allow_skipping_prompt(&self) -> Response {
-        permission("allow", None)
+        permission("PreToolUse", "allow", None)
     }
 }
 
@@ -452,6 +507,9 @@ add_context!(
     SessionStart Codex,
     SubagentStart ClaudeCode,
     SubagentStart Codex,
+    // Claude Code gives the text to the agent as feedback and keeps it running.
+    Stop ClaudeCode,
+    SubagentStop ClaudeCode,
     // Grok delivers the text to the model after the call has run, beside
     // its result.
     PreToolUse Grok,
@@ -489,7 +547,62 @@ any_add_context! {
     AnyPreToolUse [ClaudeCode Codex Cursor Grok] [Antigravity];
     AnyPostToolUse [ClaudeCode Codex Cursor Grok] [Antigravity];
     AnyUserPromptSubmit [ClaudeCode Codex] [Cursor Grok];
+    AnyStop [ClaudeCode] [Codex Cursor Antigravity Grok];
+    AnySubagentStop [ClaudeCode] [Codex Cursor Grok];
     AnySubagentStart [ClaudeCode Codex] [Cursor Grok];
+}
+
+impl ReplaceOutput for PostToolUse<'_, ClaudeCode> {
+    fn replace_output(&self, output: Value) -> Response {
+        hook_specific(
+            "PostToolUse",
+            Map::from_iter([("updatedToolOutput".to_owned(), output)]),
+        )
+    }
+}
+
+impl RejectPrompt for UserPromptSubmit<'_, ClaudeCode> {
+    fn reject_prompt(&self, reason: &str, hide_prompt: bool) -> Response {
+        let mut answer = Map::from_iter([
+            ("decision".to_owned(), json!("block")),
+            (
+                "reason".to_owned(),
+                json!(nonblank(reason, "A hook rejected this prompt.")),
+            ),
+        ]);
+        if hide_prompt {
+            answer.insert(
+                "hookSpecificOutput".to_owned(),
+                json!({ "hookEventName": "UserPromptSubmit", "suppressOriginalPrompt": true }),
+            );
+        }
+        Response(Some(Value::Object(answer)))
+    }
+}
+
+impl AnyPostToolUse<'_> {
+    /// [`ReplaceOutput::replace_output`], or `None` on a harness without it.
+    pub fn replace_output(&self, output: Value) -> Option<Response> {
+        match self {
+            AnyPostToolUse::ClaudeCode(v) => Some(v.replace_output(output)),
+            AnyPostToolUse::Codex(_)
+            | AnyPostToolUse::Cursor(_)
+            | AnyPostToolUse::Antigravity(_)
+            | AnyPostToolUse::Grok(_) => None,
+        }
+    }
+}
+
+impl AnyUserPromptSubmit<'_> {
+    /// [`RejectPrompt::reject_prompt`], or `None` on a harness without it.
+    pub fn reject_prompt(&self, reason: &str, hide_prompt: bool) -> Option<Response> {
+        match self {
+            AnyUserPromptSubmit::ClaudeCode(v) => Some(v.reject_prompt(reason, hide_prompt)),
+            AnyUserPromptSubmit::Codex(_)
+            | AnyUserPromptSubmit::Cursor(_)
+            | AnyUserPromptSubmit::Grok(_) => None,
+        }
+    }
 }
 
 impl Deny for AnyPreToolUse<'_> {

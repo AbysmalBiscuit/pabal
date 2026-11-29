@@ -100,7 +100,9 @@ pub trait Fields {
     /// Code fork has no `agent_type` and speaks for its session. A Grok
     /// subagent's own events name it only by their session id.
     fn agent(&self) -> Option<&str>;
-    /// The `tool_use_id` of a single-tool event.
+    /// The `tool_use_id` of a single-tool event. On Claude Code's
+    /// `PreSkillShellCommand` it identifies the command and names no tool call
+    /// in the transcript.
     fn tool_use_id(&self) -> Option<&str>;
     /// The tool call of a single-tool event; `None` when the payload names no
     /// tool.
