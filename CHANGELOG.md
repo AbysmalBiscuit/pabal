@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.1](https://github.com/AbysmalBiscuit/pabal/compare/v0.4.0...v0.4.1) (2026-11-29)
+
+
+### Features
+
+* **antigravity:** add context on invocations ([a7f213f](https://github.com/AbysmalBiscuit/pabal/commit/a7f213f6de1d0c449355f8be7d0f4b3c8ae7a70c))
+
+
+### Bug Fixes
+
+* **antigravity:** map the agy 1.5.20 file tools ([a7f213f](https://github.com/AbysmalBiscuit/pabal/commit/a7f213f6de1d0c449355f8be7d0f4b3c8ae7a70c))
+
 ## [0.4.0](https://github.com/AbysmalBiscuit/pabal/compare/v0.3.0...v0.4.0) (2026-11-29)
 
 
