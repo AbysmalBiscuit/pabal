@@ -68,6 +68,8 @@ pub enum CodexEvent {
     SubagentStop,
     PreCompact,
     PostCompact,
+    PreModelRequest,
+    PostModelRequest,
     /// An event this version does not know, with its wire name.
     #[strum(default)]
     Other(String),
@@ -316,7 +318,7 @@ mod tests {
     #[test]
     fn seed_lists_have_the_spec_sizes() {
         assert_eq!(ClaudeCodeEvent::known().len(), 34);
-        assert_eq!(CodexEvent::known().len(), 12);
+        assert_eq!(CodexEvent::known().len(), 14);
         assert_eq!(CursorEvent::known().len(), 21);
         assert_eq!(AntigravityEvent::known().len(), 6);
         assert_eq!(GrokEvent::known().len(), 15);

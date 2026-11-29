@@ -142,7 +142,7 @@ pub enum CodexEvent {
     PreToolUse, PostToolUse, PermissionRequest,
     SessionStart, SessionEnd, UserPromptSubmit,
     Stop, Interrupt, SubagentStart, SubagentStop,
-    PreCompact, PostCompact,
+    PreCompact, PostCompact, PreModelRequest, PostModelRequest,
     #[strum(default)]
     Other(String),
 }
@@ -157,7 +157,7 @@ v0.1.0 seed lists come from each vendor's own source, so the first drift run doe
 | Harness | Events | Source |
 |---|---|---|
 | Claude Code | SessionStart, Setup, UserPromptSubmit, UserPromptExpansion, PreToolUse, PermissionRequest, PermissionDenied, PostToolUse, PostToolUseFailure, PostToolBatch, Notification, MessageDisplay, PreSkillShellCommand, SubagentStart, SubagentStop, TaskCreated, TaskCompleted, Stop, StopFailure, TeammateIdle, InstructionsLoaded, ConfigChange, CwdChanged, DirectoryAdded, FileChanged, WorktreeCreate, WorktreeRemove, PreCompact, PostCompact, PreModelSwitch, PostModelSwitch, Elicitation, ElicitationResult, SessionEnd | [Claude Code hooks reference](https://code.claude.com/docs/en/hooks) and `HOOK_EVENTS` in `@anthropic-ai/claude-agent-sdk` 0.3.283, read 2026-09-26; PreSkillShellCommand from `HOOK_EVENTS` in 0.3.332 |
-| Codex | PreToolUse, PostToolUse, PermissionRequest, SessionStart, SessionEnd, UserPromptSubmit, Stop, Interrupt, SubagentStart, SubagentStop, PreCompact, PostCompact | `codex-rs/hooks/schema/generated/*.command.input.schema.json` at rust-v0.155.1 |
+| Codex | PreToolUse, PostToolUse, PermissionRequest, SessionStart, SessionEnd, UserPromptSubmit, Stop, Interrupt, SubagentStart, SubagentStop, PreCompact, PostCompact, PreModelRequest, PostModelRequest | `codex-rs/hooks/schema/generated/*.command.input.schema.json` at rust-v0.155.1; PreModelRequest and PostModelRequest from `model-request.command.input.schema.json` at rust-v0.172.0, which holds both events in a `oneOf` |
 | Antigravity | SessionStart, PreToolUse, PostToolUse, PreInvocation, PostInvocation, Stop | [Antigravity hooks docs](https://antigravity.google/docs/hooks.md), read 2026-09-27 and 2026-11-29 |
 | Cursor | sessionStart, sessionEnd, preToolUse, postToolUse, postToolUseFailure, subagentStart, subagentStop, beforeShellExecution, afterShellExecution, beforeMCPExecution, afterMCPExecution, beforeReadFile, afterFileEdit, beforeSubmitPrompt, preCompact, stop, afterAgentResponse, afterAgentThought, beforeTabFileRead, afterTabFileEdit, workspaceOpen | [Cursor hooks reference](https://cursor.com/docs/hooks.md), read 2026-09-27 |
 | Grok | SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PostToolUseFailure, PermissionDenied, Stop, StopFailure, StopCancelled, Notification, SubagentStart, SubagentStop, PreCompact, PostCompact, SessionEnd | the `hook_events!` list in grok-build's `crates/codegen/xai-grok-hooks/src/event.rs` at `2bdd1d6` |
@@ -171,7 +171,7 @@ Every event gets a variant. Only the events a consumer handles get a dedicated v
 | `SessionStart`, `SessionEnd`, `PreToolUse`, `PostToolUse`, `SubagentStart`, `SubagentStop`, `Stop`, `PreCompact` | the event of the same name | the same name in camelCase |
 | `UserPromptSubmit` | `UserPromptSubmit` | `beforeSubmitPrompt` |
 | `PermissionRequest`, `PostCompact` | the event of the same name | none |
-| `Other(name)` | Codex `Interrupt` and every Claude-only event | every other Cursor event |
+| `Other(name)` | Codex `Interrupt`, `PreModelRequest` and `PostModelRequest`, and every Claude-only event | every other Cursor event |
 
 Grok sends Claude Code's names, so its shared events map as Claude Code's do, `PostCompact` included; it sends no `PermissionRequest`. Its `PostToolUseFailure`, `PermissionDenied`, `StopFailure`, `Notification` and its own `StopCancelled` are `Other`.
 

@@ -1,0 +1,12 @@
+{
+  "session_id": "0199a-root",
+  "thread_id": "th1",
+  "turn_id": "t1",
+  "request_id": "req1",
+  "attempt_number": 1,
+  "kind": "sampling",
+  "model": "gpt-5",
+  "cwd": "/home/user/my-project",
+  "transcript_path": "/home/user/.codex/sessions/rollout.jsonl",
+  "hook_event_name": "PreModelRequest"
+}

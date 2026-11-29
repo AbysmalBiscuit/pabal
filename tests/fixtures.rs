@@ -168,6 +168,8 @@ fn every_consumer_event_has_a_fixture() {
             "SubagentStop",
             "PreCompact",
             "PostCompact",
+            "PreModelRequest",
+            "PostModelRequest",
             "SessionEnd",
         ]),
         ("cursor", &[

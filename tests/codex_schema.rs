@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use pabal::{AddContext, Block, Codex, Deny, Payload, Response, RewriteInput};
 use serde_json::{Map, Value, json};
@@ -6,23 +6,77 @@ use serde_json::{Map, Value, json};
 /// The Codex schema directory: `PABAL_CODEX_SCHEMAS`, else the vendored copy.
 fn schema_dir() -> PathBuf {
     std::env::var_os("PABAL_CODEX_SCHEMAS").map_or_else(
-        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/schemas/codex/rust-v0.155.1"),
+        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/schemas/codex/rust-v0.172.0"),
         PathBuf::from,
     )
 }
 
-fn schema(event: &str, kind: &str) -> Value {
-    let kebab: String = event
-        .chars()
-        .enumerate()
-        .flat_map(|(i, c)| {
-            let dash = (i > 0 && c.is_ascii_uppercase()).then_some('-');
-            dash.into_iter().chain(c.to_lowercase())
+/// The hook_event_name values a schema accepts, from `const`, `enum`, or a
+/// `oneOf` branch.
+fn event_names(schema: &Value) -> Vec<&str> {
+    std::iter::once(schema)
+        .chain(
+            schema
+                .get("oneOf")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten(),
+        )
+        .filter_map(|node| node.pointer("/properties/hook_event_name"))
+        .flat_map(|prop| {
+            let constant = prop.get("const").and_then(Value::as_str);
+            let variants = prop
+                .get("enum")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str);
+            constant.into_iter().chain(variants)
         })
-        .collect();
-    let path = schema_dir().join(format!("{kebab}.command.{kind}.schema.json"));
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        .collect()
+}
+
+fn read_schema(path: &Path) -> Value {
+    let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     serde_json::from_str(&text).unwrap()
+}
+
+/// Finds the `*.command.input.schema.json` file whose `hook_event_name` accepts
+/// `event`.
+fn input_schema(dir: &Path, event: &str) -> (PathBuf, Value) {
+    let entries = std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
+    entries
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.ends_with(".command.input.schema.json"))
+        })
+        .find_map(|path| {
+            let schema = read_schema(&path);
+            let accepts = event_names(&schema).contains(&event);
+            accepts.then_some((path, schema))
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "no input schema in {} declares hook_event_name {event}",
+                dir.display()
+            )
+        })
+}
+
+fn schema(event: &str, kind: &str) -> Value {
+    let dir = schema_dir();
+    let (input_path, input) = input_schema(&dir, event);
+    if kind == "input" {
+        return input;
+    }
+    let name = input_path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap()
+        .replace(".command.input.", &format!(".command.{kind}."));
+    read_schema(&dir.join(name))
 }
 
 fn errors(schema: &Value, instance: &Value) -> Vec<String> {

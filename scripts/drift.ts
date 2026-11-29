@@ -9,11 +9,22 @@ import { join } from "node:path";
 const root = join(import.meta.dir, "..");
 const spec = "docs/superpowers/specs/2026-09-26-pabal-design.md";
 
-export function codexEvents(fileNames: string[]): string[] {
-  return fileNames.flatMap((name) => {
-    const kebab = name.match(/^(.+)\.command\.input\.schema\.json$/)?.[1];
-    if (!kebab) return [];
-    return [kebab.split("-").map((w) => w[0].toUpperCase() + w.slice(1)).join("")];
+type Schema = {
+  properties?: { hook_event_name?: { const?: unknown; enum?: unknown } };
+  oneOf?: Schema[];
+};
+
+/** The `hook_event_name` values that the `*.command.input.schema.json` schemas declare, top-level or in a `oneOf` branch. */
+export function codexEvents(schemas: Record<string, unknown>): string[] {
+  return Object.entries(schemas).flatMap(([name, value]) => {
+    if (!name.endsWith(".command.input.schema.json")) return [];
+    const schema = value as Schema;
+    const branches = [schema, ...(schema.oneOf ?? [])];
+    return branches.flatMap((branch) => {
+      const hook = branch.properties?.hook_event_name;
+      if (typeof hook?.const === "string") return [hook.const];
+      return Array.isArray(hook?.enum) ? hook.enum.filter((v): v is string => typeof v === "string") : [];
+    });
   });
 }
 
@@ -109,12 +120,15 @@ async function codex(crate: string[]): Promise<string[]> {
   const path = "codex-rs/hooks/schema/generated";
   const entries: { name: string; download_url: string }[] =
     await $`gh api ${`repos/openai/codex/contents/${path}?ref=${tag}`}`.json();
+  const schemas: Record<string, unknown> = {};
   for (const entry of entries.filter((e) => e.name.endsWith(".json"))) {
     const res = await fetch(entry.download_url);
     if (!res.ok) throw new Error(`${entry.download_url}: ${res.status}`);
-    await Bun.write(join(dir, entry.name), await res.text());
+    const text = await res.text();
+    await Bun.write(join(dir, entry.name), text);
+    schemas[entry.name] = JSON.parse(text);
   }
-  const findings = eventFindings(codexEvents(await readdir(dir)), crate, tag);
+  const findings = eventFindings(codexEvents(schemas), crate, tag);
   const schema =
     await $`cargo nextest run --all-features -E ${"binary(codex_schema)"}`.cwd(root).env({ ...process.env, PABAL_CODEX_SCHEMAS: dir }).nothrow().quiet();
   if (schema.exitCode !== 0) {
