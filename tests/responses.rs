@@ -657,3 +657,38 @@ fn claude_code_denies_a_skill_shell_command() {
             .is_none()
     );
 }
+
+#[test]
+fn claude_code_stops_take_context() {
+    let stop = payload::<ClaudeCode>("Stop");
+    let sub = payload::<ClaudeCode>("SubagentStop");
+    assert_eq!(
+        parsed(&stop.stop().unwrap().add_context("x")),
+        context("Stop")
+    );
+    assert_eq!(
+        parsed(&sub.subagent_stop().unwrap().add_context("x")),
+        context("SubagentStop")
+    );
+    let c = any(AnyHarness::ClaudeCode, "Stop");
+    let AnyView::Stop(c_stop) = c.view() else {
+        panic!()
+    };
+    assert_eq!(
+        c_stop.add_context("x").map(|r| parsed(&r)),
+        Some(context("Stop"))
+    );
+    let cs = any(AnyHarness::ClaudeCode, "SubagentStop");
+    let AnyView::SubagentStop(c_sub) = cs.view() else {
+        panic!()
+    };
+    assert_eq!(
+        c_sub.add_context("x").map(|r| parsed(&r)),
+        Some(context("SubagentStop"))
+    );
+    let x = any(AnyHarness::Codex, "Stop");
+    let AnyView::Stop(x_stop) = x.view() else {
+        panic!()
+    };
+    assert_eq!(x_stop.add_context("x"), None);
+}

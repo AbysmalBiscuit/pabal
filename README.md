@@ -93,6 +93,8 @@ Grok delivers `add_context` text after the call has run, beside its result. It i
 | `Stop` | yes | yes | yes | yes | yes |
 | `SubagentStop` | yes | yes | no | not sent | yes |
 
+Claude Code also takes `add_context` on `Stop` and `SubagentStop`. The agent gets the text as feedback and keeps running. On `AnyStop` and `AnySubagentStop` it returns `None` on the other harnesses.
+
 Claude Code's `PreSkillShellCommand` fires before a skill or command runs a shell command from its text. Its view reads the command through `tool()` and offers only `deny`: Claude Code reads `ask` and `defer` as a refusal too, and never applies a rewritten input.
 
 ## Exhaustive enums and semver

@@ -144,8 +144,8 @@ pub trait Deny {
 /// Adds text to the agent's context without changing the outcome.
 ///
 /// ```compile_fail
-/// use pabal::{AddContext, ClaudeCode, Payload};
-/// let p = Payload::<ClaudeCode>::parse("{}").unwrap();
+/// use pabal::{AddContext, Antigravity, Payload};
+/// let p = Payload::<Antigravity>::parse_named("Stop", "{}").unwrap();
 /// p.stop().unwrap().add_context("x");
 /// ```
 ///
@@ -475,6 +475,9 @@ add_context!(
     SessionStart Codex,
     SubagentStart ClaudeCode,
     SubagentStart Codex,
+    // Claude Code gives the text to the agent as feedback and keeps it running.
+    Stop ClaudeCode,
+    SubagentStop ClaudeCode,
     // Grok delivers the text to the model after the call has run, beside
     // its result.
     PreToolUse Grok,
@@ -512,6 +515,8 @@ any_add_context! {
     AnyPreToolUse [ClaudeCode Codex Cursor Grok] [Antigravity];
     AnyPostToolUse [ClaudeCode Codex Cursor Grok] [Antigravity];
     AnyUserPromptSubmit [ClaudeCode Codex] [Cursor Grok];
+    AnyStop [ClaudeCode] [Codex Cursor Antigravity Grok];
+    AnySubagentStop [ClaudeCode] [Codex Cursor Grok];
     AnySubagentStart [ClaudeCode Codex] [Cursor Grok];
 }
 
