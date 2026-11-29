@@ -330,7 +330,7 @@ Cursor answers with top-level fields instead of `hookSpecificOutput`:
 
 devkit sends `continue: true` beside a Cursor deny, copied from Cursor's shell examples. `pabal` does not: Cursor's `preToolUse` schema does not list it, and a response that does not match a permission hook's schema blocks the action.
 
-`Response::deny_pre_tool_use(AnyHarness, reason)` builds the same deny without a payload. devkit denies when stdin is not JSON, and at that point it has only the harness from its flag. Claude Code and Codex get the same envelope, with `hookEventName: "PreToolUse"`; Cursor gets its permission envelope, which also answers `beforeShellExecution` and `beforeMCPExecution`.
+`Response::deny_pre_tool_use(AnyHarness, reason)` builds the same deny without a payload. devkit denies when stdin is not JSON, and at that point it has only the harness from its flag. Claude Code and Codex get the same envelope, with `hookEventName: "PreToolUse"`, which Claude Code also reads as a deny on `PreSkillShellCommand`; Cursor gets its permission envelope, which also answers `beforeShellExecution` and `beforeMCPExecution`.
 
 `PermissionRequest` has its own `decision.behavior` response shape and no current consumer, so v0.1.0 exposes its view without response traits.
 

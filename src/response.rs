@@ -36,7 +36,8 @@ impl Response {
     }
 
     /// Denies a `PreToolUse` call when no payload could be parsed. Grok reads
-    /// Claude Code's envelope. On Cursor the same envelope also denies
+    /// Claude Code's envelope, and Claude Code also reads it as a deny on
+    /// `PreSkillShellCommand`. On Cursor the same envelope also denies
     /// `beforeShellExecution` and `beforeMCPExecution`.
     ///
     /// ```
