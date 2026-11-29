@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use pabal::{AddContext, Block, Codex, Deny, Payload, Response, RewriteInput};
+use pabal::{AddContext, Allow, Block, Codex, Deny, Payload, RejectPrompt, Response, RewriteInput};
 use serde_json::{Map, Value, json};
 
 /// The Codex schema directory: `PABAL_CODEX_SCHEMAS`, else the vendored copy.
@@ -108,6 +108,7 @@ fn codex_responses_match_the_output_schemas() {
     let sub = payload("SubagentStart");
     let stop = payload("Stop");
     let sub_stop = payload("SubagentStop");
+    let perm = payload("PermissionRequest");
     responses.extend([
         (
             "PostToolUse",
@@ -127,6 +128,19 @@ fn codex_responses_match_the_output_schemas() {
         ),
         ("Stop", stop.stop().unwrap().block("x")),
         ("SubagentStop", sub_stop.subagent_stop().unwrap().block("x")),
+        (
+            "UserPromptSubmit",
+            prompt.user_prompt_submit().unwrap().reject_prompt("x"),
+        ),
+        ("PostToolUse", post.post_tool_use().unwrap().block("x")),
+        (
+            "PermissionRequest",
+            perm.permission_request().unwrap().deny("x"),
+        ),
+        (
+            "PermissionRequest",
+            perm.permission_request().unwrap().allow_skipping_prompt(),
+        ),
     ]);
     assert!(
         !errors(&schema("PreToolUse", "output"), &json!({"bogus": 1})).is_empty(),

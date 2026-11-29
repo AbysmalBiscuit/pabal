@@ -8,10 +8,10 @@ use serde_json::{Map, Value, json};
 use crate::{
     Antigravity, AnyHarness, ClaudeCode, Codex, Cursor, Grok, Harness,
     view::{
-        AnyPostToolUse, AnyPreToolUse, AnySessionStart, AnyStop, AnySubagentStart, AnySubagentStop,
-        AnyUserPromptSubmit, BeforeMcpExecution, BeforeShellExecution, PostToolBatch, PostToolUse,
-        PreSkillShellCommand, PreToolUse, SessionStart, Stop, SubagentStart, SubagentStop,
-        UserPromptSubmit,
+        AnyPermissionRequest, AnyPostToolUse, AnyPreToolUse, AnySessionStart, AnyStop,
+        AnySubagentStart, AnySubagentStop, AnyUserPromptSubmit, BeforeMcpExecution,
+        BeforeShellExecution, PermissionRequest, PostToolBatch, PostToolUse, PreSkillShellCommand,
+        PreToolUse, SessionStart, Stop, SubagentStart, SubagentStop, UserPromptSubmit,
     },
 };
 
@@ -51,7 +51,7 @@ impl Response {
     /// assert_eq!(r.json().unwrap()["permission"], "deny");
     /// ```
     pub fn deny_pre_tool_use(harness: AnyHarness, reason: &str) -> Self {
-        let reason = nonblank(reason, "Denied by a hook.");
+        let reason = nonblank(reason, DENY_FALLBACK);
         match harness {
             AnyHarness::ClaudeCode | AnyHarness::Codex | AnyHarness::Grok => {
                 permission("PreToolUse", "deny", Some(reason))
@@ -115,7 +115,10 @@ fn nonblank<'a>(reason: &'a str, fallback: &'a str) -> &'a str {
     }
 }
 
+const DENY_FALLBACK: &str = "Denied by a hook.";
 const BLOCK_FALLBACK: &str = "A hook blocked this stop; keep working.";
+const PROMPT_REJECT_FALLBACK: &str = "A hook rejected this prompt.";
+const TOOL_RESULT_BLOCK_FALLBACK: &str = "A hook flagged this tool result.";
 
 fn context(event: &str, text: &str) -> Response {
     hook_specific(
@@ -129,9 +132,10 @@ fn cursor_context(text: &str) -> Response {
     Response(Some(json!({ "additional_context": text })))
 }
 
-/// Blocks the tool call, telling the agent why. Only `PreToolUse`, Claude
-/// Code's `PreSkillShellCommand` and Cursor's `beforeShellExecution` and
-/// `beforeMCPExecution` have it:
+/// Blocks the tool call, telling the agent why. `PreToolUse`, Claude Code's
+/// `PreSkillShellCommand`, Cursor's `beforeShellExecution` and
+/// `beforeMCPExecution`, and Claude Code's and Codex's `PermissionRequest`
+/// have it:
 ///
 /// ```compile_fail
 /// use pabal::{Codex, Deny, Payload};
@@ -188,8 +192,8 @@ pub trait Ask {
 }
 
 /// Allows the tool call, skipping the user's own permission prompt. Claude
-/// Code's and Antigravity's `PreToolUse` have it; Grok reads `allow` as "not
-/// blocked":
+/// Code's and Antigravity's `PreToolUse` and Claude Code's and Codex's
+/// `PermissionRequest` have it; Grok reads `allow` as "not blocked":
 ///
 /// ```compile_fail
 /// use pabal::{Allow, Codex, Payload};
@@ -234,10 +238,11 @@ pub trait RewriteInput {
     fn rewrite_input(&self, input: Map<String, Value>, context: Option<&str>) -> Response;
 }
 
-/// Keeps the agent from ending its turn, giving it `reason` as its next
-/// prompt. Claude Code's, Codex's and Grok's `Stop` and `SubagentStop`,
-/// Cursor's `stop` and Antigravity's `Stop` have it; Cursor's `subagentStop`
-/// has none:
+/// Answers `decision: block` with a reason. On `Stop` and `SubagentStop` it
+/// keeps the agent from ending its turn, giving it `reason` as its next
+/// prompt. Claude Code's, Codex's and Grok's `PostToolUse` also have it.
+/// Claude Code's, Codex's and Grok's `Stop` and `SubagentStop`, Cursor's `stop`
+/// and Antigravity's `Stop` have it; Cursor's `subagentStop` has none:
 ///
 /// ```compile_fail
 /// use pabal::{Block, Cursor, Payload};
@@ -264,17 +269,24 @@ pub trait ReplaceOutput {
 }
 
 /// Rejects the user's prompt before the agent sees it, and shows `reason` to
-/// the user. With `hide_prompt`, the message leaves out the original prompt.
-/// Only Claude Code's `UserPromptSubmit` has it:
-///
-/// ```compile_fail
-/// use pabal::{Codex, Payload, RejectPrompt};
-/// let p = Payload::<Codex>::parse(r#"{"hook_event_name":"UserPromptSubmit"}"#).unwrap();
-/// p.user_prompt_submit().unwrap().reject_prompt("no", false);
-/// ```
+/// the user. Every `UserPromptSubmit` view and Cursor's `beforeSubmitPrompt`
+/// have it.
 pub trait RejectPrompt {
     /// A rejection with `reason`; a blank reason becomes a fixed one.
-    fn reject_prompt(&self, reason: &str, hide_prompt: bool) -> Response;
+    fn reject_prompt(&self, reason: &str) -> Response;
+}
+
+/// [`RejectPrompt`], with the original prompt left out of the message. Only
+/// Claude Code's `UserPromptSubmit` has it:
+///
+/// ```compile_fail
+/// use pabal::{Codex, Payload, RejectAndHidePrompt};
+/// let p = Payload::<Codex>::parse(r#"{"hook_event_name":"UserPromptSubmit"}"#).unwrap();
+/// p.user_prompt_submit().unwrap().reject_and_hide_prompt("no");
+/// ```
+pub trait RejectAndHidePrompt {
+    /// A rejection with `reason` that hides the prompt.
+    fn reject_and_hide_prompt(&self, reason: &str) -> Response;
 }
 
 impl<H: Harness> Deny for PreToolUse<'_, H> {
@@ -312,6 +324,56 @@ impl Ask for PreToolUse<'_, Grok> {
 impl Allow for PreToolUse<'_, ClaudeCode> {
     fn allow_skipping_prompt(&self) -> Response {
         permission("PreToolUse", "allow", None)
+    }
+}
+
+fn permission_request(decision: Value) -> Response {
+    hook_specific(
+        "PermissionRequest",
+        Map::from_iter([("decision".to_owned(), decision)]),
+    )
+}
+
+macro_rules! permission_request_answers {
+    ($($harness:ident),*) => {$(
+        /// A deny tells the agent why. On Codex, a deny from any hook wins over
+        /// every allow.
+        impl Deny for PermissionRequest<'_, $harness> {
+            fn deny(&self, reason: &str) -> Response {
+                permission_request(json!({
+                    "behavior": "deny",
+                    "message": nonblank(reason, DENY_FALLBACK),
+                }))
+            }
+        }
+
+        /// Grants the permission without the user's prompt. On Codex, another
+        /// hook's deny still wins.
+        impl Allow for PermissionRequest<'_, $harness> {
+            fn allow_skipping_prompt(&self) -> Response {
+                permission_request(json!({ "behavior": "allow" }))
+            }
+        }
+    )*};
+}
+
+permission_request_answers!(ClaudeCode, Codex);
+
+impl Deny for AnyPermissionRequest<'_> {
+    fn deny(&self, reason: &str) -> Response {
+        match self {
+            AnyPermissionRequest::ClaudeCode(v) => v.deny(reason),
+            AnyPermissionRequest::Codex(v) => v.deny(reason),
+        }
+    }
+}
+
+impl Allow for AnyPermissionRequest<'_> {
+    fn allow_skipping_prompt(&self) -> Response {
+        match self {
+            AnyPermissionRequest::ClaudeCode(v) => v.allow_skipping_prompt(),
+            AnyPermissionRequest::Codex(v) => v.allow_skipping_prompt(),
+        }
     }
 }
 
@@ -434,6 +496,57 @@ impl Block for Stop<'_, Cursor> {
         Response(Some(
             json!({ "followup_message": nonblank(reason, BLOCK_FALLBACK) }),
         ))
+    }
+}
+
+macro_rules! prompt_and_tool_result_answers {
+    ($($harness:ident),*) => {$(
+        impl RejectPrompt for UserPromptSubmit<'_, $harness> {
+            fn reject_prompt(&self, reason: &str) -> Response {
+                decision("block", nonblank(reason, PROMPT_REJECT_FALLBACK))
+            }
+        }
+
+        /// The tool has run. The model reads the reason beside the result.
+        impl Block for PostToolUse<'_, $harness> {
+            fn block(&self, reason: &str) -> Response {
+                decision("block", nonblank(reason, TOOL_RESULT_BLOCK_FALLBACK))
+            }
+        }
+    )*};
+}
+
+prompt_and_tool_result_answers!(ClaudeCode, Codex, Grok);
+
+impl RejectPrompt for UserPromptSubmit<'_, Cursor> {
+    fn reject_prompt(&self, reason: &str) -> Response {
+        Response(Some(json!({
+            "continue": false,
+            "user_message": nonblank(reason, PROMPT_REJECT_FALLBACK),
+        })))
+    }
+}
+
+impl RejectPrompt for AnyUserPromptSubmit<'_> {
+    fn reject_prompt(&self, reason: &str) -> Response {
+        match self {
+            AnyUserPromptSubmit::ClaudeCode(v) => v.reject_prompt(reason),
+            AnyUserPromptSubmit::Codex(v) => v.reject_prompt(reason),
+            AnyUserPromptSubmit::Cursor(v) => v.reject_prompt(reason),
+            AnyUserPromptSubmit::Grok(v) => v.reject_prompt(reason),
+        }
+    }
+}
+
+impl AnyPostToolUse<'_> {
+    /// [`Block::block`], or `None` on a harness without it.
+    pub fn block(&self, reason: &str) -> Option<Response> {
+        match self {
+            AnyPostToolUse::ClaudeCode(v) => Some(v.block(reason)),
+            AnyPostToolUse::Codex(v) => Some(v.block(reason)),
+            AnyPostToolUse::Grok(v) => Some(v.block(reason)),
+            AnyPostToolUse::Cursor(_) | AnyPostToolUse::Antigravity(_) => None,
+        }
     }
 }
 
@@ -561,22 +674,16 @@ impl ReplaceOutput for PostToolUse<'_, ClaudeCode> {
     }
 }
 
-impl RejectPrompt for UserPromptSubmit<'_, ClaudeCode> {
-    fn reject_prompt(&self, reason: &str, hide_prompt: bool) -> Response {
-        let mut answer = Map::from_iter([
-            ("decision".to_owned(), json!("block")),
-            (
-                "reason".to_owned(),
-                json!(nonblank(reason, "A hook rejected this prompt.")),
-            ),
-        ]);
-        if hide_prompt {
-            answer.insert(
+impl RejectAndHidePrompt for UserPromptSubmit<'_, ClaudeCode> {
+    fn reject_and_hide_prompt(&self, reason: &str) -> Response {
+        let mut answer = self.reject_prompt(reason);
+        if let Some(Value::Object(fields)) = &mut answer.0 {
+            fields.insert(
                 "hookSpecificOutput".to_owned(),
                 json!({ "hookEventName": "UserPromptSubmit", "suppressOriginalPrompt": true }),
             );
         }
-        Response(Some(Value::Object(answer)))
+        answer
     }
 }
 
@@ -594,10 +701,11 @@ impl AnyPostToolUse<'_> {
 }
 
 impl AnyUserPromptSubmit<'_> {
-    /// [`RejectPrompt::reject_prompt`], or `None` on a harness without it.
-    pub fn reject_prompt(&self, reason: &str, hide_prompt: bool) -> Option<Response> {
+    /// [`RejectAndHidePrompt::reject_and_hide_prompt`], or `None` on a harness
+    /// without it.
+    pub fn reject_and_hide_prompt(&self, reason: &str) -> Option<Response> {
         match self {
-            AnyUserPromptSubmit::ClaudeCode(v) => Some(v.reject_prompt(reason, hide_prompt)),
+            AnyUserPromptSubmit::ClaudeCode(v) => Some(v.reject_and_hide_prompt(reason)),
             AnyUserPromptSubmit::Codex(_)
             | AnyUserPromptSubmit::Cursor(_)
             | AnyUserPromptSubmit::Grok(_) => None,
