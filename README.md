@@ -84,6 +84,8 @@ The answers a `PreToolUse` view offers on each harness. On `AnyPreToolUse` the m
 
 Antigravity's `rewrite_input` merges the new keys into the call's arguments, so it can add or replace a key but not remove one. Its answer has no context field, so it drops the context. Its `allow_skipping_prompt` answers `auto_approve`, which still honors the user's explicit rules.
 
+Antigravity's `PostToolUse` takes no answer, so its per-turn context goes through `add_context` on the Antigravity-only `PreInvocation` and `PostInvocation` views, before and after each model call.
+
 Grok delivers `add_context` text after the call has run, beside its result. It ignores context on `SessionStart`, `UserPromptSubmit` and `SubagentStart`, so `add_context` does not compile on those Grok views and returns `None` on their `Any*` views.
 
 On `Stop` and `SubagentStop`, `block` keeps the agent from ending its turn and gives it the reason as its next prompt. On `AnyStop` and `AnySubagentStop` it returns `None` where this table says no.

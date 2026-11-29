@@ -7,7 +7,10 @@ use crate::{
     AntigravityEvent, Payload, Tool,
     payload::text,
     tool::field,
-    view::{AntigravityView, PostToolUse, PreToolUse, Raw, SessionStart, Stop},
+    view::{
+        AntigravityView, PostInvocation, PostToolUse, PreInvocation, PreToolUse, Raw, SessionStart,
+        Stop,
+    },
 };
 
 /// Google Antigravity.
@@ -59,8 +62,12 @@ impl Harness for Antigravity {
             AntigravityEvent::SessionStart => AntigravityView::SessionStart(SessionStart(payload)),
             AntigravityEvent::PreToolUse => AntigravityView::PreToolUse(PreToolUse(payload)),
             AntigravityEvent::PostToolUse => AntigravityView::PostToolUse(PostToolUse(payload)),
-            AntigravityEvent::PreInvocation => AntigravityView::PreInvocation(Raw(payload)),
-            AntigravityEvent::PostInvocation => AntigravityView::PostInvocation(Raw(payload)),
+            AntigravityEvent::PreInvocation => {
+                AntigravityView::PreInvocation(PreInvocation(payload))
+            }
+            AntigravityEvent::PostInvocation => {
+                AntigravityView::PostInvocation(PostInvocation(payload))
+            }
             AntigravityEvent::Stop => AntigravityView::Stop(Stop(payload)),
             AntigravityEvent::Other(_) => AntigravityView::Other(Raw(payload)),
         }
