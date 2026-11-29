@@ -1,6 +1,6 @@
 use pabal::{
     AddContext, Allow, Antigravity, AnyHarness, AnyPayload, AnyView, Ask, Block, ClaudeCode, Codex,
-    Cursor, Deny, Fields, Harness, Payload, ReplaceOutput, Response, RewriteInput,
+    Cursor, Deny, Fields, Harness, Payload, RejectPrompt, ReplaceOutput, Response, RewriteInput,
 };
 use serde_json::{Map, Value, json};
 
@@ -714,4 +714,32 @@ fn claude_code_replaces_a_tool_output() {
         panic!()
     };
     assert_eq!(post.replace_output(json!("x")), None);
+}
+
+#[test]
+fn claude_code_rejects_a_prompt() {
+    let c = payload::<ClaudeCode>("UserPromptSubmit");
+    let submit = c.user_prompt_submit().unwrap();
+    assert_eq!(
+        parsed(&submit.reject_prompt("no secrets", false)),
+        json!({"decision": "block", "reason": "no secrets"})
+    );
+    assert_eq!(
+        parsed(&submit.reject_prompt("no secrets", true)),
+        json!({
+            "decision": "block",
+            "reason": "no secrets",
+            "hookSpecificOutput": {
+                "hookEventName": "UserPromptSubmit",
+                "suppressOriginalPrompt": true
+            }
+        })
+    );
+    let blank = parsed(&submit.reject_prompt(" ", false));
+    assert!(!blank["reason"].as_str().unwrap().trim().is_empty());
+    let any_x = any(AnyHarness::Codex, "UserPromptSubmit");
+    let AnyView::UserPromptSubmit(x) = any_x.view() else {
+        panic!()
+    };
+    assert_eq!(x.reject_prompt("no", false), None);
 }

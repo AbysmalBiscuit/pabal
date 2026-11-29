@@ -262,6 +262,20 @@ pub trait ReplaceOutput {
     fn replace_output(&self, output: Value) -> Response;
 }
 
+/// Rejects the user's prompt before the agent sees it, and shows `reason` to
+/// the user. With `hide_prompt`, the message leaves out the original prompt.
+/// Only Claude Code's `UserPromptSubmit` has it:
+///
+/// ```compile_fail
+/// use pabal::{Codex, Payload, RejectPrompt};
+/// let p = Payload::<Codex>::parse(r#"{"hook_event_name":"UserPromptSubmit"}"#).unwrap();
+/// p.user_prompt_submit().unwrap().reject_prompt("no", false);
+/// ```
+pub trait RejectPrompt {
+    /// A rejection with `reason`; a blank reason becomes a fixed one.
+    fn reject_prompt(&self, reason: &str, hide_prompt: bool) -> Response;
+}
+
 impl<H: Harness> Deny for PreToolUse<'_, H> {
     fn deny(&self, reason: &str) -> Response {
         Response::deny_pre_tool_use(H::KIND, reason)
@@ -546,6 +560,25 @@ impl ReplaceOutput for PostToolUse<'_, ClaudeCode> {
     }
 }
 
+impl RejectPrompt for UserPromptSubmit<'_, ClaudeCode> {
+    fn reject_prompt(&self, reason: &str, hide_prompt: bool) -> Response {
+        let mut answer = Map::from_iter([
+            ("decision".to_owned(), json!("block")),
+            (
+                "reason".to_owned(),
+                json!(nonblank(reason, "A hook rejected this prompt.")),
+            ),
+        ]);
+        if hide_prompt {
+            answer.insert(
+                "hookSpecificOutput".to_owned(),
+                json!({ "hookEventName": "UserPromptSubmit", "suppressOriginalPrompt": true }),
+            );
+        }
+        Response(Some(Value::Object(answer)))
+    }
+}
+
 impl AnyPostToolUse<'_> {
     /// [`ReplaceOutput::replace_output`], or `None` on a harness without it.
     pub fn replace_output(&self, output: Value) -> Option<Response> {
@@ -555,6 +588,18 @@ impl AnyPostToolUse<'_> {
             | AnyPostToolUse::Cursor(_)
             | AnyPostToolUse::Antigravity(_)
             | AnyPostToolUse::Grok(_) => None,
+        }
+    }
+}
+
+impl AnyUserPromptSubmit<'_> {
+    /// [`RejectPrompt::reject_prompt`], or `None` on a harness without it.
+    pub fn reject_prompt(&self, reason: &str, hide_prompt: bool) -> Option<Response> {
+        match self {
+            AnyUserPromptSubmit::ClaudeCode(v) => Some(v.reject_prompt(reason, hide_prompt)),
+            AnyUserPromptSubmit::Codex(_)
+            | AnyUserPromptSubmit::Cursor(_)
+            | AnyUserPromptSubmit::Grok(_) => None,
         }
     }
 }
