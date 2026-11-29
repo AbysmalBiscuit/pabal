@@ -128,8 +128,9 @@ fn cursor_context(text: &str) -> Response {
     Response(Some(json!({ "additional_context": text })))
 }
 
-/// Blocks the tool call, telling the agent why. Only `PreToolUse` and
-/// Cursor's `beforeShellExecution` and `beforeMCPExecution` have it:
+/// Blocks the tool call, telling the agent why. Only `PreToolUse`, Claude
+/// Code's `PreSkillShellCommand` and Cursor's `beforeShellExecution` and
+/// `beforeMCPExecution` have it:
 ///
 /// ```compile_fail
 /// use pabal::{Codex, Deny, Payload};
@@ -141,7 +142,9 @@ pub trait Deny {
     fn deny(&self, reason: &str) -> Response;
 }
 
-/// Adds text to the agent's context without changing the outcome.
+/// Adds text to the agent's context. On Claude Code's `Stop` and
+/// `SubagentStop` the agent keeps running to act on it; elsewhere the outcome
+/// does not change.
 ///
 /// ```compile_fail
 /// use pabal::{AddContext, Antigravity, Payload};
