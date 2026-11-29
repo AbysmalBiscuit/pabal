@@ -25,6 +25,7 @@ pub enum ClaudeCodeEvent {
     PostToolBatch,
     Notification,
     MessageDisplay,
+    PreSkillShellCommand,
     SubagentStart,
     SubagentStop,
     TaskCreated,
@@ -314,7 +315,7 @@ mod tests {
 
     #[test]
     fn seed_lists_have_the_spec_sizes() {
-        assert_eq!(ClaudeCodeEvent::known().len(), 33);
+        assert_eq!(ClaudeCodeEvent::known().len(), 34);
         assert_eq!(CodexEvent::known().len(), 12);
         assert_eq!(CursorEvent::known().len(), 21);
         assert_eq!(AntigravityEvent::known().len(), 6);

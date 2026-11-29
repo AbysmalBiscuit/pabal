@@ -9,8 +9,8 @@ use crate::{
     tool::field,
     view::{
         ClaudeCodeView, PermissionRequest, PostCompact, PostToolBatch, PostToolUse, PreCompact,
-        PreToolUse, Raw, SessionEnd, SessionStart, Stop, SubagentStart, SubagentStop,
-        UserPromptSubmit,
+        PreSkillShellCommand, PreToolUse, Raw, SessionEnd, SessionStart, Stop, SubagentStart,
+        SubagentStop, UserPromptSubmit,
     },
 };
 
@@ -63,6 +63,9 @@ impl Harness for ClaudeCode {
             ClaudeCodeEvent::PostToolBatch => ClaudeCodeView::PostToolBatch(PostToolBatch(payload)),
             ClaudeCodeEvent::Notification => ClaudeCodeView::Notification(Raw(payload)),
             ClaudeCodeEvent::MessageDisplay => ClaudeCodeView::MessageDisplay(Raw(payload)),
+            ClaudeCodeEvent::PreSkillShellCommand => {
+                ClaudeCodeView::PreSkillShellCommand(PreSkillShellCommand(payload))
+            }
             ClaudeCodeEvent::SubagentStart => ClaudeCodeView::SubagentStart(SubagentStart(payload)),
             ClaudeCodeEvent::SubagentStop => ClaudeCodeView::SubagentStop(SubagentStop(payload)),
             ClaudeCodeEvent::TaskCreated => ClaudeCodeView::TaskCreated(Raw(payload)),

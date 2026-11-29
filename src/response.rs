@@ -10,7 +10,8 @@ use crate::{
     view::{
         AnyPostToolUse, AnyPreToolUse, AnySessionStart, AnyStop, AnySubagentStart, AnySubagentStop,
         AnyUserPromptSubmit, BeforeMcpExecution, BeforeShellExecution, PostToolBatch, PostToolUse,
-        PreToolUse, SessionStart, Stop, SubagentStart, SubagentStop, UserPromptSubmit,
+        PreSkillShellCommand, PreToolUse, SessionStart, Stop, SubagentStart, SubagentStop,
+        UserPromptSubmit,
     },
 };
 
@@ -52,7 +53,7 @@ impl Response {
         let reason = nonblank(reason, "Denied by a hook.");
         match harness {
             AnyHarness::ClaudeCode | AnyHarness::Codex | AnyHarness::Grok => {
-                permission("deny", Some(reason))
+                permission("PreToolUse", "deny", Some(reason))
             }
             AnyHarness::Cursor => cursor_permission("deny", reason),
             AnyHarness::Antigravity => decision("deny", reason),
@@ -76,12 +77,12 @@ fn hook_specific(event: &str, fields: Map<String, Value>) -> Response {
     Response(Some(json!({ "hookSpecificOutput": output })))
 }
 
-fn permission(decision: &str, reason: Option<&str>) -> Response {
+fn permission(event: &str, decision: &str, reason: Option<&str>) -> Response {
     let mut fields = Map::from_iter([("permissionDecision".to_owned(), json!(decision))]);
     if let Some(reason) = reason {
         fields.insert("permissionDecisionReason".to_owned(), json!(reason));
     }
-    hook_specific("PreToolUse", fields)
+    hook_specific(event, fields)
 }
 
 /// Cursor's permission envelope. The CLI reads only `user_message`, and
@@ -214,6 +215,16 @@ pub trait Allow {
 /// let p = Payload::<Codex>::parse(r#"{"hook_event_name":"PostToolUse"}"#).unwrap();
 /// p.post_tool_use().unwrap().rewrite_input(Map::new(), None);
 /// ```
+///
+/// Claude Code never applies `updatedInput` on `PreSkillShellCommand`, and
+/// any value keeps the command from running:
+///
+/// ```compile_fail
+/// use pabal::{ClaudeCode, Payload, RewriteInput};
+/// use serde_json::Map;
+/// let p = Payload::<ClaudeCode>::parse(r#"{"hook_event_name":"PreSkillShellCommand"}"#).unwrap();
+/// p.pre_skill_shell_command().unwrap().rewrite_input(Map::new(), None);
+/// ```
 pub trait RewriteInput {
     /// The response that runs the call with `input`.
     fn rewrite_input(&self, input: Map<String, Value>, context: Option<&str>) -> Response;
@@ -240,9 +251,21 @@ impl<H: Harness> Deny for PreToolUse<'_, H> {
     }
 }
 
+/// Claude Code reads `ask` and `defer` as a refusal too, so this view has
+/// only `Deny`.
+impl Deny for PreSkillShellCommand<'_> {
+    fn deny(&self, reason: &str) -> Response {
+        permission(
+            "PreSkillShellCommand",
+            "deny",
+            Some(nonblank(reason, "Denied by a hook.")),
+        )
+    }
+}
+
 impl Ask for PreToolUse<'_, ClaudeCode> {
     fn ask(&self, reason: &str) -> Response {
-        permission("ask", Some(reason))
+        permission("PreToolUse", "ask", Some(reason))
     }
 }
 
@@ -250,13 +273,13 @@ impl Ask for PreToolUse<'_, ClaudeCode> {
 /// would have approved the call, naming the hook and showing `reason`.
 impl Ask for PreToolUse<'_, Grok> {
     fn ask(&self, reason: &str) -> Response {
-        permission("ask", Some(reason))
+        permission("PreToolUse", "ask", Some(reason))
     }
 }
 
 impl Allow for PreToolUse<'_, ClaudeCode> {
     fn allow_skipping_prompt(&self) -> Response {
-        permission("allow", None)
+        permission("PreToolUse", "allow", None)
     }
 }
 

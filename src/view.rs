@@ -6,8 +6,8 @@ use std::ops::Deref;
 use serde_json::Value;
 
 use crate::{
-    Antigravity, AnyEvent, AnyPayload, ClaudeCode, Codex, Cursor, CursorEvent, EventKind, Fields,
-    Grok, Harness, Payload, ToolCall, payload::text,
+    Antigravity, AnyEvent, AnyPayload, ClaudeCode, ClaudeCodeEvent, Codex, Cursor, CursorEvent,
+    EventKind, Fields, Grok, Harness, Payload, ToolCall, payload::text,
 };
 
 /// A view of an event this crate does not model; the payload is all it has.
@@ -132,6 +132,7 @@ macro_rules! harness_views {
 }
 
 harness_views! {
+    ClaudeCode ClaudeCodeEvent "PreSkillShellCommand" PreSkillShellCommand pre_skill_shell_command;
     Cursor CursorEvent "beforeShellExecution" BeforeShellExecution before_shell_execution;
     Cursor CursorEvent "beforeMCPExecution" BeforeMcpExecution before_mcp_execution;
 }
@@ -205,6 +206,7 @@ pub enum ClaudeCodeView<'a> {
     PostToolBatch(PostToolBatch<'a>),
     Notification(Raw<'a, ClaudeCode>),
     MessageDisplay(Raw<'a, ClaudeCode>),
+    PreSkillShellCommand(PreSkillShellCommand<'a>),
     SubagentStart(SubagentStart<'a, ClaudeCode>),
     SubagentStop(SubagentStop<'a, ClaudeCode>),
     TaskCreated(Raw<'a, ClaudeCode>),

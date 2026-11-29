@@ -631,3 +631,29 @@ fn any_view_offers_grok_only_what_it_honors() {
         assert_eq!(r, None, "{rel}");
     }
 }
+
+#[test]
+fn claude_code_denies_a_skill_shell_command() {
+    let c = payload::<ClaudeCode>("PreSkillShellCommand");
+    assert_eq!(
+        parsed(&c.pre_skill_shell_command().unwrap().deny("not here")),
+        json!({"hookSpecificOutput": {
+            "hookEventName": "PreSkillShellCommand",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": "not here"
+        }})
+    );
+    let blank = parsed(&c.pre_skill_shell_command().unwrap().deny(" "));
+    assert!(
+        !blank["hookSpecificOutput"]["permissionDecisionReason"]
+            .as_str()
+            .unwrap()
+            .trim()
+            .is_empty()
+    );
+    assert!(
+        payload::<ClaudeCode>("PreToolUse")
+            .pre_skill_shell_command()
+            .is_none()
+    );
+}
