@@ -1,0 +1,12 @@
+{
+  "artifactDirectoryPath": "/home/user/.gemini/antigravity-cli/brain/df1da75f-e968-4c7b-958d-494b5ded15af",
+  "conversationId": "df1da75f-e968-4c7b-958d-494b5ded15af",
+  "cwd": "/home/user/project",
+  "hookEventName": "SessionStart",
+  "lastUserInput": "Run echo original with run_command and report its output.",
+  "modelName": "gemini-4-hydrogen-medium",
+  "transcriptPath": "/home/user/.gemini/antigravity-cli/brain/df1da75f-e968-4c7b-958d-494b5ded15af/.system_generated/logs/transcript_full.jsonl",
+  "workspacePaths": [
+    "/home/user/project"
+  ]
+}

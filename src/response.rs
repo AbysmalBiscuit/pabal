@@ -95,8 +95,9 @@ fn cursor_permission(decision: &str, reason: &str) -> Response {
     })))
 }
 
-/// The top-level `decision` envelope: Antigravity's `PreToolUse` answer, and
-/// Claude Code's, Codex's and Grok's block on `Stop` and `SubagentStop`.
+/// The top-level `decision` envelope: Antigravity's `PreToolUse` and `Stop`
+/// answers, and Claude Code's, Codex's and Grok's block on `Stop` and
+/// `SubagentStop`.
 /// `reason` reaches the agent or the user, whichever the decision involves.
 fn decision(decision: &str, reason: &str) -> Response {
     Response(Some(json!({ "decision": decision, "reason": reason })))
@@ -181,9 +182,9 @@ pub trait Ask {
     fn ask(&self, reason: &str) -> Response;
 }
 
-/// Allows the tool call, skipping the user's own permission prompt. Only
-/// Claude Code's `PreToolUse` has it; Antigravity's CLI still prompts after
-/// an `allow`, and Grok reads `allow` as "not blocked":
+/// Allows the tool call, skipping the user's own permission prompt. Claude
+/// Code's and Antigravity's `PreToolUse` have it; Grok reads `allow` as "not
+/// blocked":
 ///
 /// ```compile_fail
 /// use pabal::{Allow, Codex, Payload};
@@ -202,16 +203,16 @@ pub trait Allow {
 }
 
 /// Replaces the tool call's input before it runs, adding `context` to the
-/// agent's context in the same answer when given. The harness's own
-/// permission check then runs on the new input. Claude Code's, Codex's,
-/// Cursor's and Grok's `PreToolUse` have it; Antigravity's answer has no
-/// input field:
+/// agent's context in the same answer when given and when the harness has a
+/// field for it; Antigravity drops it. The harness's own
+/// permission check then runs on the new input. Every harness's `PreToolUse`
+/// has it, and no other event does:
 ///
 /// ```compile_fail
-/// use pabal::{Antigravity, Payload, RewriteInput};
+/// use pabal::{Codex, Payload, RewriteInput};
 /// use serde_json::Map;
-/// let p = Payload::<Antigravity>::parse_named("PreToolUse", "{}").unwrap();
-/// p.pre_tool_use().unwrap().rewrite_input(Map::new(), None);
+/// let p = Payload::<Codex>::parse(r#"{"hook_event_name":"PostToolUse"}"#).unwrap();
+/// p.post_tool_use().unwrap().rewrite_input(Map::new(), None);
 /// ```
 pub trait RewriteInput {
     /// The response that runs the call with `input`.
@@ -219,15 +220,9 @@ pub trait RewriteInput {
 }
 
 /// Keeps the agent from ending its turn, giving it `reason` as its next
-/// prompt. Claude Code's, Codex's and Grok's `Stop` and `SubagentStop` and
-/// Cursor's `stop` have it; Antigravity's `Stop` and Cursor's `subagentStop`
-/// have none:
-///
-/// ```compile_fail
-/// use pabal::{Antigravity, Block, Payload};
-/// let p = Payload::<Antigravity>::parse_named("Stop", "{}").unwrap();
-/// p.stop().unwrap().block("finish the todos");
-/// ```
+/// prompt. Claude Code's, Codex's and Grok's `Stop` and `SubagentStop`,
+/// Cursor's `stop` and Antigravity's `Stop` have it; Cursor's `subagentStop`
+/// has none:
 ///
 /// ```compile_fail
 /// use pabal::{Block, Cursor, Payload};
@@ -322,6 +317,42 @@ impl Ask for PreToolUse<'_, Antigravity> {
     }
 }
 
+/// Antigravity approves where its default policy would prompt, and still
+/// honors the user's explicit rules. Its plain `allow` only defers to the
+/// next hook or the default policy.
+impl Allow for PreToolUse<'_, Antigravity> {
+    fn allow_skipping_prompt(&self) -> Response {
+        Response(Some(json!({ "decision": "auto_approve" })))
+    }
+}
+
+/// Antigravity merges the input's top-level keys into the call's arguments,
+/// so it can add or replace a key but not remove one, and tells the agent
+/// which keys changed. A `reason` beside `allow` does not reach the agent, so
+/// `context` is dropped.
+impl RewriteInput for PreToolUse<'_, Antigravity> {
+    fn rewrite_input(&self, input: Map<String, Value>, _context: Option<&str>) -> Response {
+        Response(Some(json!({ "decision": "allow", "overwrite": input })))
+    }
+}
+
+/// Antigravity re-enters its loop and injects the reason as a system
+/// message. The payload's `fullyIdle` is `false` while background tasks run.
+impl Block for Stop<'_, Antigravity> {
+    fn block(&self, reason: &str) -> Response {
+        decision("continue", nonblank(reason, BLOCK_FALLBACK))
+    }
+}
+
+/// The text stays in the conversation history as a system message.
+impl AddContext for SessionStart<'_, Antigravity> {
+    fn add_context(&self, text: &str) -> Response {
+        Response(Some(json!({
+            "injectSteps": [{ "systemMessage": { "systemMessage": text } }]
+        })))
+    }
+}
+
 macro_rules! decision_block {
     ($($view:ident $harness:ident),*) => {$(
         impl Block for $view<'_, $harness> {
@@ -359,7 +390,7 @@ impl AnyStop<'_> {
             AnyStop::Codex(v) => Some(v.block(reason)),
             AnyStop::Cursor(v) => Some(v.block(reason)),
             AnyStop::Grok(v) => Some(v.block(reason)),
-            AnyStop::Antigravity(_) => None,
+            AnyStop::Antigravity(v) => Some(v.block(reason)),
         }
     }
 }
@@ -454,7 +485,7 @@ macro_rules! any_add_context {
 }
 
 any_add_context! {
-    AnySessionStart [ClaudeCode Codex Cursor] [Grok];
+    AnySessionStart [ClaudeCode Codex Cursor Antigravity] [Grok];
     AnyPreToolUse [ClaudeCode Codex Cursor Grok] [Antigravity];
     AnyPostToolUse [ClaudeCode Codex Cursor Grok] [Antigravity];
     AnyUserPromptSubmit [ClaudeCode Codex] [Cursor Grok];
@@ -489,7 +520,7 @@ impl AnyPreToolUse<'_> {
             AnyPreToolUse::Codex(v) => Some(v.rewrite_input(input, context)),
             AnyPreToolUse::Cursor(v) => Some(v.rewrite_input(input, context)),
             AnyPreToolUse::Grok(v) => Some(v.rewrite_input(input, context)),
-            AnyPreToolUse::Antigravity(_) => None,
+            AnyPreToolUse::Antigravity(v) => Some(v.rewrite_input(input, context)),
         }
     }
 
@@ -497,10 +528,8 @@ impl AnyPreToolUse<'_> {
     pub fn allow_skipping_prompt(&self) -> Option<Response> {
         match self {
             AnyPreToolUse::ClaudeCode(v) => Some(v.allow_skipping_prompt()),
-            AnyPreToolUse::Codex(_)
-            | AnyPreToolUse::Cursor(_)
-            | AnyPreToolUse::Antigravity(_)
-            | AnyPreToolUse::Grok(_) => None,
+            AnyPreToolUse::Antigravity(v) => Some(v.allow_skipping_prompt()),
+            AnyPreToolUse::Codex(_) | AnyPreToolUse::Cursor(_) | AnyPreToolUse::Grok(_) => None,
         }
     }
 }

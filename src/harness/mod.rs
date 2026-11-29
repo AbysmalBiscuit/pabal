@@ -49,6 +49,7 @@ pub trait Harness: sealed::Sealed + Sized + 'static {
 #[doc(hidden)]
 #[derive(Debug)]
 pub struct Keys {
+    pub event: &'static [&'static str],
     pub session_id: &'static [&'static str],
     pub cwd: &'static [&'static str],
     pub transcript_path: &'static [&'static str],
@@ -62,6 +63,7 @@ pub struct Keys {
 impl Keys {
     /// The snake_case keys Claude Code and Codex send.
     pub(crate) const SNAKE_CASE: Keys = Keys {
+        event: &["hook_event_name"],
         session_id: &["session_id"],
         cwd: &["cwd"],
         transcript_path: &["transcript_path"],
@@ -93,9 +95,10 @@ pub enum AnyHarness {
 }
 
 impl AnyHarness {
-    /// Guesses the harness. `hookEventName` or `workspaceRoot` means Grok,
-    /// whose `hook_event_name` carries Claude Code's event names.
-    /// `conversationId` means Antigravity. A Cursor
+    /// Guesses the harness. `conversationId` means Antigravity, checked first
+    /// because Antigravity also sends `hookEventName`. Then `hookEventName` or
+    /// `workspaceRoot` means Grok, whose `hook_event_name` carries Claude
+    /// Code's event names. A Cursor
     /// event name (camelCase), or any camelCase event with `cursor_version`,
     /// means Cursor. A PascalCase event with `cursor_version` means Claude
     /// Code: Cursor's docs say it sends hooks configured for Claude Code
@@ -115,11 +118,11 @@ impl AnyHarness {
     /// ```
     pub fn infer(raw: &Value) -> AnyHarness {
         let has = |key| raw.get(key).is_some_and(|v| !v.is_null());
-        if has("hookEventName") || has("workspaceRoot") {
-            return AnyHarness::Grok;
-        }
         if has("conversationId") {
             return AnyHarness::Antigravity;
+        }
+        if has("hookEventName") || has("workspaceRoot") {
+            return AnyHarness::Grok;
         }
         let event = text(raw, "hook_event_name");
         let camel_case = event.is_some_and(|e| e.starts_with(|c: char| c.is_ascii_lowercase()));
@@ -241,6 +244,11 @@ mod tests {
     fn antigravity_is_told_apart_by_its_camel_case_conversation_id() {
         let p = json!({"conversationId": "c1", "toolCall": {"name": "run_command", "args": {}}});
         assert_eq!(AnyHarness::infer(&p), AnyHarness::Antigravity);
+        let v1_5 = json!({
+            "conversationId": "c1", "hookEventName": "SessionStart", "cwd": "/w",
+            "workspacePaths": ["/w"]
+        });
+        assert_eq!(AnyHarness::infer(&v1_5), AnyHarness::Antigravity);
         let cursor = json!({"hook_event_name": "stop", "conversation_id": "c1"});
         assert_eq!(AnyHarness::infer(&cursor), AnyHarness::Cursor);
     }

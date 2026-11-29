@@ -29,9 +29,9 @@ impl<H: Harness> Payload<H> {
     }
 
     /// Parses hook stdin from a harness that leaves the event out of the
-    /// payload, such as Antigravity. `event` names it, typically from a flag
-    /// the hook's config passes; a `hook_event_name` in the payload still
-    /// wins. The raw payload stays as sent.
+    /// payload, such as Antigravity before 1.5. `event` names it, typically
+    /// from a flag the hook's config passes; an event name in the payload
+    /// still wins. The raw payload stays as sent.
     ///
     /// ```
     /// use pabal::{Antigravity, AntigravityEvent, Payload};
@@ -51,7 +51,7 @@ impl<H: Harness> Payload<H> {
         if !raw.is_object() {
             return Err(Error::NotObject);
         }
-        let event = H::Event::from(text(&raw, "hook_event_name").unwrap_or(event));
+        let event = H::Event::from(first(&raw, H::KEYS.event).unwrap_or(event));
         Ok(Self {
             event,
             raw,
@@ -59,7 +59,7 @@ impl<H: Harness> Payload<H> {
         })
     }
 
-    /// The event, from `hook_event_name`.
+    /// The event, from `hook_event_name` (Antigravity: also `hookEventName`).
     pub fn event(&self) -> &H::Event {
         &self.event
     }

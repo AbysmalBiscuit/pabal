@@ -1,0 +1,3 @@
+# The tracker that holds the tickets of this repo. workcell requires it.
+[tracker]
+kind = "github"
