@@ -16,6 +16,8 @@ pub use event::{
 };
 pub use harness::{Antigravity, AnyHarness, ClaudeCode, Codex, Cursor, Grok, Harness};
 pub use payload::{AnyPayload, Fields, Payload};
-pub use response::{AddContext, Allow, Ask, Block, Deny, Response, RewriteInput};
+pub use response::{
+    AddContext, Allow, Ask, Block, Deny, RejectPrompt, ReplaceOutput, Response, RewriteInput,
+};
 pub use tool::{Edit, ShellKind, Tool, ToolCall};
 pub use view::{AntigravityView, AnyView, ClaudeCodeView, CodexView, CursorView, GrokView};

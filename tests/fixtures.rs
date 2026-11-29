@@ -141,6 +141,7 @@ fn every_consumer_event_has_a_fixture() {
             "PostToolUse",
             "PostToolUseFailure",
             "PostToolBatch",
+            "PreSkillShellCommand",
             "PermissionRequest",
             "PermissionDenied",
             "SessionEnd",
@@ -247,6 +248,7 @@ fn every_tool_fixture_gives_its_tool_view() {
         ("claude-code/PermissionRequest/docs.json", "shell Bash"),
         ("claude-code/PostToolUse/docs.json", "write"),
         ("claude-code/PostToolUseFailure/docs.json", "shell Bash"),
+        ("claude-code/PreSkillShellCommand/skill.json", "shell Bash"),
         ("claude-code/PreToolUse/bash.json", "shell Bash"),
         ("claude-code/PreToolUse/edit.json", "write"),
         ("claude-code/PreToolUse/fork.json", "shell Bash"),
@@ -327,6 +329,22 @@ fn the_batch_fixture_gives_its_tool_calls() {
         .map(|call| kind(Some(call.tool)))
         .collect();
     assert_eq!(calls, ["other Read", "other Read"]);
+}
+
+#[test]
+fn a_skill_shell_command_reads_as_a_shell_call() {
+    let text = std::fs::read_to_string(root().join("claude-code/PreSkillShellCommand/skill.json"))
+        .unwrap();
+    let p = Payload::<ClaudeCode>::parse(&text).unwrap();
+    assert!(matches!(p.view(), ClaudeCodeView::PreSkillShellCommand(_)));
+    assert!(p.pre_skill_shell_command().is_some());
+    assert!(matches!(
+        p.tool(),
+        Some(Tool::Shell {
+            command: "git status --short",
+            ..
+        })
+    ));
 }
 
 fn grok(rel: &str) -> AnyPayload {

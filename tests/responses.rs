@@ -1,6 +1,6 @@
 use pabal::{
     AddContext, Allow, Antigravity, AnyHarness, AnyPayload, AnyView, Ask, Block, ClaudeCode, Codex,
-    Cursor, Deny, Fields, Harness, Payload, Response, RewriteInput,
+    Cursor, Deny, Fields, Harness, Payload, RejectPrompt, ReplaceOutput, Response, RewriteInput,
 };
 use serde_json::{Map, Value, json};
 
@@ -630,4 +630,116 @@ fn any_view_offers_grok_only_what_it_honors() {
         };
         assert_eq!(r, None, "{rel}");
     }
+}
+
+#[test]
+fn claude_code_denies_a_skill_shell_command() {
+    let c = payload::<ClaudeCode>("PreSkillShellCommand");
+    assert_eq!(
+        parsed(&c.pre_skill_shell_command().unwrap().deny("not here")),
+        json!({"hookSpecificOutput": {
+            "hookEventName": "PreSkillShellCommand",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": "not here"
+        }})
+    );
+    let blank = parsed(&c.pre_skill_shell_command().unwrap().deny(" "));
+    assert!(
+        !blank["hookSpecificOutput"]["permissionDecisionReason"]
+            .as_str()
+            .unwrap()
+            .trim()
+            .is_empty()
+    );
+    assert!(
+        payload::<ClaudeCode>("PreToolUse")
+            .pre_skill_shell_command()
+            .is_none()
+    );
+}
+
+#[test]
+fn claude_code_stops_take_context() {
+    let stop = payload::<ClaudeCode>("Stop");
+    let sub = payload::<ClaudeCode>("SubagentStop");
+    assert_eq!(
+        parsed(&stop.stop().unwrap().add_context("x")),
+        context("Stop")
+    );
+    assert_eq!(
+        parsed(&sub.subagent_stop().unwrap().add_context("x")),
+        context("SubagentStop")
+    );
+    let c = any(AnyHarness::ClaudeCode, "Stop");
+    let AnyView::Stop(c_stop) = c.view() else {
+        panic!()
+    };
+    assert_eq!(
+        c_stop.add_context("x").map(|r| parsed(&r)),
+        Some(context("Stop"))
+    );
+    let cs = any(AnyHarness::ClaudeCode, "SubagentStop");
+    let AnyView::SubagentStop(c_sub) = cs.view() else {
+        panic!()
+    };
+    assert_eq!(
+        c_sub.add_context("x").map(|r| parsed(&r)),
+        Some(context("SubagentStop"))
+    );
+    let x = any(AnyHarness::Codex, "Stop");
+    let AnyView::Stop(x_stop) = x.view() else {
+        panic!()
+    };
+    assert_eq!(x_stop.add_context("x"), None);
+}
+
+#[test]
+fn claude_code_replaces_a_tool_output() {
+    let c = payload::<ClaudeCode>("PostToolUse");
+    let output = json!({"stdout": "redacted", "exitCode": 0});
+    assert_eq!(
+        parsed(&c.post_tool_use().unwrap().replace_output(output.clone())),
+        json!({"hookSpecificOutput": {
+            "hookEventName": "PostToolUse",
+            "updatedToolOutput": output
+        }})
+    );
+    let any_c = any(AnyHarness::ClaudeCode, "PostToolUse");
+    let AnyView::PostToolUse(post) = any_c.view() else {
+        panic!()
+    };
+    assert!(post.replace_output(json!("x")).is_some());
+    let any_x = any(AnyHarness::Codex, "PostToolUse");
+    let AnyView::PostToolUse(post) = any_x.view() else {
+        panic!()
+    };
+    assert_eq!(post.replace_output(json!("x")), None);
+}
+
+#[test]
+fn claude_code_rejects_a_prompt() {
+    let c = payload::<ClaudeCode>("UserPromptSubmit");
+    let submit = c.user_prompt_submit().unwrap();
+    assert_eq!(
+        parsed(&submit.reject_prompt("no secrets", false)),
+        json!({"decision": "block", "reason": "no secrets"})
+    );
+    assert_eq!(
+        parsed(&submit.reject_prompt("no secrets", true)),
+        json!({
+            "decision": "block",
+            "reason": "no secrets",
+            "hookSpecificOutput": {
+                "hookEventName": "UserPromptSubmit",
+                "suppressOriginalPrompt": true
+            }
+        })
+    );
+    let blank = parsed(&submit.reject_prompt(" ", false));
+    assert!(!blank["reason"].as_str().unwrap().trim().is_empty());
+    let any_x = any(AnyHarness::Codex, "UserPromptSubmit");
+    let AnyView::UserPromptSubmit(x) = any_x.view() else {
+        panic!()
+    };
+    assert_eq!(x.reject_prompt("no", false), None);
 }
