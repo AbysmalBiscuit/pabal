@@ -203,7 +203,8 @@ pub trait Allow {
 }
 
 /// Replaces the tool call's input before it runs, adding `context` to the
-/// agent's context in the same answer when given. The harness's own
+/// agent's context in the same answer when given and when the harness has a
+/// field for it; Antigravity drops it. The harness's own
 /// permission check then runs on the new input. Every harness's `PreToolUse`
 /// has it, and no other event does:
 ///
