@@ -242,10 +242,14 @@ fn kind(tool: Option<Tool>) -> String {
 #[test]
 fn every_tool_fixture_gives_its_tool_view() {
     let expected = [
+        ("antigravity/PostToolUse/edit-file.json", "write"),
+        ("antigravity/PostToolUse/read-file.json", "other read_file"),
         ("antigravity/PostToolUse/run-command.json", "shell -"),
-        ("antigravity/PreToolUse/replace-file-content.json", "write"),
+        ("antigravity/PostToolUse/write-file.json", "write"),
+        ("antigravity/PreToolUse/edit-file.json", "write"),
+        ("antigravity/PreToolUse/read-file.json", "other read_file"),
         ("antigravity/PreToolUse/run-command.json", "shell -"),
-        ("antigravity/PreToolUse/write-to-file.json", "write"),
+        ("antigravity/PreToolUse/write-file.json", "write"),
         ("claude-code/PermissionDenied/docs.json", "shell Bash"),
         ("claude-code/PermissionRequest/docs.json", "shell Bash"),
         ("claude-code/PostToolUse/docs.json", "write"),
@@ -436,4 +440,39 @@ fn antigravity_session_start_is_the_shared_session_start() {
         (inferred.harness(), inferred.event_name()),
         (AnyHarness::Antigravity, "SessionStart".to_owned())
     );
+}
+
+#[test]
+fn antigravity_tool_events_carry_the_call_id_path_and_cwd() {
+    let parse = |event: &str, file: &str| {
+        let path = root().join(format!("antigravity/{event}/{file}"));
+        let text = std::fs::read_to_string(path).unwrap();
+        AnyPayload::parse_named(AnyHarness::Antigravity, event, &text).unwrap()
+    };
+    let write = Tool::Edit(Edit::Write {
+        path: Path::new("/home/user/project/notes.txt"),
+    });
+    for (event, file, id) in [
+        ("PreToolUse", "write-file.json", "call_11638463323168882034"),
+        ("PreToolUse", "edit-file.json", "call_13416022681647210953"),
+        (
+            "PostToolUse",
+            "write-file.json",
+            "call_11638463323168882034",
+        ),
+    ] {
+        let payload = parse(event, file);
+        assert_eq!(payload.tool(), Some(write.clone()), "{event}/{file}");
+        assert_eq!(payload.tool_use_id(), Some(id), "{event}/{file}");
+    }
+    let payload = parse("PreToolUse", "run-command.json");
+    assert_eq!(
+        payload.tool(),
+        Some(Tool::Shell {
+            command: "ls",
+            cwd: Some(Path::new("/home/user/project")),
+            shell: None,
+        })
+    );
+    assert_eq!(payload.tool_use_id(), Some("call_15078837902155579339"));
 }

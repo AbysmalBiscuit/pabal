@@ -10,8 +10,9 @@ use crate::{
     view::{
         AnyPermissionRequest, AnyPostToolUse, AnyPreToolUse, AnySessionStart, AnyStop,
         AnySubagentStart, AnySubagentStop, AnyUserPromptSubmit, BeforeMcpExecution,
-        BeforeShellExecution, PermissionRequest, PostToolBatch, PostToolUse, PreSkillShellCommand,
-        PreToolUse, SessionStart, Stop, SubagentStart, SubagentStop, UserPromptSubmit,
+        BeforeShellExecution, PermissionRequest, PostInvocation, PostToolBatch, PostToolUse,
+        PreInvocation, PreSkillShellCommand, PreToolUse, SessionStart, Stop, SubagentStart,
+        SubagentStop, UserPromptSubmit,
     },
 };
 
@@ -461,12 +462,32 @@ impl Block for Stop<'_, Antigravity> {
     }
 }
 
+fn inject_system_message(text: &str) -> Response {
+    Response(Some(json!({
+        "injectSteps": [{ "systemMessage": { "systemMessage": text } }]
+    })))
+}
+
 /// The text stays in the conversation history as a system message.
 impl AddContext for SessionStart<'_, Antigravity> {
     fn add_context(&self, text: &str) -> Response {
-        Response(Some(json!({
-            "injectSteps": [{ "systemMessage": { "systemMessage": text } }]
-        })))
+        inject_system_message(text)
+    }
+}
+
+/// The text stays in the conversation history as a system message, added before
+/// the model call.
+impl AddContext for PreInvocation<'_> {
+    fn add_context(&self, text: &str) -> Response {
+        inject_system_message(text)
+    }
+}
+
+/// The text stays in the conversation history as a system message, added after
+/// the model call.
+impl AddContext for PostInvocation<'_> {
+    fn add_context(&self, text: &str) -> Response {
+        inject_system_message(text)
     }
 }
 

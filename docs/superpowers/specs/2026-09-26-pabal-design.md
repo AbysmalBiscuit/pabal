@@ -431,23 +431,23 @@ What the CLI leaves to the caller:
 
 ## Antigravity
 
-Google Antigravity is the second harness added after v0.1.0: an `Antigravity` type, `AntigravityEvent`, `AntigravityView` and `AnyHarness::Antigravity`. Its facts come from the [Antigravity hooks docs](https://antigravity.google/docs/hooks.md), read 2026-09-27 and 2026-11-29. The fixtures under `tests/fixtures/antigravity/` are payloads captured from the Antigravity CLI (`agy` 1.2.12, and `agy` 1.5.20 for `SessionStart`), with paths anonymized, and the responses below were tried against it.
+Google Antigravity is the second harness added after v0.1.0: an `Antigravity` type, `AntigravityEvent`, `AntigravityView` and `AnyHarness::Antigravity`. Its facts come from the [Antigravity hooks docs](https://antigravity.google/docs/hooks.md), read 2026-09-27 and 2026-11-29. The fixtures under `tests/fixtures/antigravity/` are payloads captured from one Antigravity CLI (`agy` 1.5.20) session, with paths anonymized. The responses below were tried against `agy` 1.2.12 or 1.5.20.
 
 **The event is not in the payload.** `agy` 1.2.12 sends no stdin field that names the event, and the only environment variable it sets for a hook is `ANTIGRAVITY_CONVERSATION_ID`. `agy` 1.5.20 sends `hookEventName`, which `Antigravity`'s event keys read after `hook_event_name`, but older versions do not. A hook command for an older version learns its event from its own `hooks.json` entry instead, for example `my-hook --event PreToolUse`, and passes it to `Payload::parse_named(event, stdin)` or `AnyPayload::parse_named(harness, event, stdin)`. A `hook_event_name` in the payload still wins, so a harness that sends one reads the same either way, and `raw()` stays the payload as sent. Payloads cannot stand in for the name: `PreInvocation` and `PostInvocation` carry identical fields.
 
-**Fields.** The payload is camelCase. `session_id()` reads `conversationId` and `transcript_path()` reads `transcriptPath`. `cwd()` reads `cwd`, which `agy` 1.5.20 sends and 1.2.12 does not. There is no subagent id or top-level tool-use id, so `agent_id()`, `agent()` and `tool_use_id()` are `None`; `workspacePaths`, `stepIdx` and the rest stay in `raw()`.
+**Fields.** The payload is camelCase. `session_id()` reads `conversationId` and `transcript_path()` reads `transcriptPath`. `cwd()` reads `cwd`, which `agy` 1.5.20 sends and 1.2.12 does not. A `Keys` entry that starts with `/` is a JSON pointer, so `tool_use_id()` reads `toolCall.id`, the same id on `PreToolUse` and `PostToolUse` of one call. `agent_id()` and `agent()` are `None`. `workspacePaths`, `stepIdx` and the rest stay in `raw()`.
 
-**Events.** `SessionStart`, `PreToolUse`, `PostToolUse` and `Stop` map to the `AnyEvent` of the same name. `PreInvocation` and `PostInvocation` fire around each model call and are `Other`.
+**Events.** `SessionStart`, `PreToolUse`, `PostToolUse` and `Stop` map to the `AnyEvent` of the same name. `PreInvocation` and `PostInvocation` fire around each model call and are `AnyEvent::Other`. They have their own Antigravity views, `PreInvocation` and `PostInvocation`, reached with `pre_invocation()` and `post_invocation()`.
 
 **Tools.** The call is `toolCall: {name, args}`, with PascalCase argument names.
 
 | Variant | Antigravity tool |
 |---|---|
-| `Shell` | `run_command` with `args.CommandLine`; `cwd` from `args.Cwd`; `shell` is `None` |
-| `Edit::Write` | `write_to_file`, `replace_file_content`, `multi_replace_file_content` with `args.TargetFile` |
-| `Other` | everything else, with `args` as `input`. The docs name no MCP tools. |
+| `Shell` | `run_command` with `args.CommandLine`; `cwd` from `args.Cwd`, else the payload's `cwd` (`agy` 1.5.20 sends no `args.Cwd`); `shell` is `None` |
+| `Edit::Write` | `write_file` and `edit_file` with `args.Path` (`agy` 1.5.20); `write_to_file`, `replace_file_content` and `multi_replace_file_content` with `args.TargetFile` (the hooks docs and `agy` 1.2.12) |
+| `Other` | everything else, `read_file` included, with `args` as `input`. The docs name no MCP tools. |
 
-**Responses.** `PreToolUse` and `Stop` answer with `decision`; `SessionStart` answers with `injectSteps`:
+**Responses.** `PreToolUse` and `Stop` answer with `decision`; `SessionStart`, `PreInvocation` and `PostInvocation` answer with `injectSteps`:
 
 | Trait | Envelope |
 |---|---|
@@ -456,9 +456,11 @@ Google Antigravity is the second harness added after v0.1.0: an `Antigravity` ty
 | `Allow` | `{"decision": "auto_approve"}`. Antigravity approves where its default policy would prompt, and still honors the user's explicit rules. A plain `allow` only defers to the next hook or the default policy. |
 | `RewriteInput` | `{"decision": "allow", "overwrite": input}`. Antigravity merges the top-level keys into `toolCall.args`, so it can add or replace a key but not remove one, and tells the agent which keys changed. A `reason` beside `allow` does not reach the agent, so `context` is dropped. |
 | `Block` on `Stop` | `{"decision": "continue", "reason": reason}`. Antigravity re-enters its loop and injects the reason as a system message. `fullyIdle` in the payload is `false` while background tasks still run. |
-| `AddContext` on `SessionStart` | `{"injectSteps": [{"systemMessage": {"systemMessage": text}}]}`. The text stays in the conversation history. |
+| `AddContext` on `SessionStart`, `PreInvocation` and `PostInvocation` | `{"injectSteps": [{"systemMessage": {"systemMessage": text}}]}`. The text stays in the conversation history. |
 
-`force_ask`, `deny_unless_prior_grant`, `permissionOverrides`, `terminationBehavior` and the `injectSteps` answers of `PreInvocation` and `PostInvocation` have no consumer yet, so they have no trait, and both events narrow to a raw view. `PostToolUse` has no response fields, so `AnyPostToolUse::add_context` returns `None` for Antigravity. `PreToolUse` has no context field, so `AnyPreToolUse::add_context` returns `None` for Antigravity.
+The two invocation events are the only per-turn context channel, because the `PostToolUse` answer is `{}`.
+
+`force_ask`, `deny_unless_prior_grant`, `permissionOverrides` and `terminationBehavior` have no consumer yet, so they have no trait. `PostToolUse` has no response fields, so `AnyPostToolUse::add_context` returns `None` for Antigravity. `PreToolUse` has no context field, so `AnyPreToolUse::add_context` returns `None` for Antigravity.
 
 **Failure mode.** An empty stdout is no opinion: the tool falls through to Antigravity's own approval policy, so `Response::none()` is safe. Any non-zero exit, and stdout that is not JSON, block the tool with an error the agent sees, so a hook that crashes on Antigravity blocks every tool call.
 
