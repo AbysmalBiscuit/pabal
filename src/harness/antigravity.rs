@@ -25,6 +25,7 @@ impl Harness for Antigravity {
     type View<'a> = AntigravityView<'a>;
 
     const KEYS: Keys = Keys {
+        event: &["hook_event_name", "hookEventName"],
         session_id: &["conversationId"],
         cwd: &["cwd"],
         transcript_path: &["transcriptPath"],

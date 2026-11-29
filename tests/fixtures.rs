@@ -411,4 +411,9 @@ fn antigravity_session_start_is_the_shared_session_start() {
     assert_eq!(p.event().to_any(), AnyEvent::SessionStart);
     assert!(matches!(payload.view(), AnyView::SessionStart(_)));
     assert_eq!(payload.cwd(), Some(Path::new("/home/user/project")));
+    let inferred = AnyPayload::parse_inferred(&text).unwrap();
+    assert_eq!(
+        (inferred.harness(), inferred.event_name()),
+        (AnyHarness::Antigravity, "SessionStart".to_owned())
+    );
 }

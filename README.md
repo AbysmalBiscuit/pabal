@@ -18,9 +18,9 @@ A hook command reads a JSON payload on stdin and may answer with JSON on stdout.
 
 The Cursor CLI also runs hooks configured for Claude Code, and sends them its own payloads; those parse as `Cursor`.
 
-Grok also runs hooks from Claude Code's `settings.json` and Cursor's `hooks.json`, and sends them its own payloads. Its `hook_event_name` carries Claude Code's event names, so `AnyHarness::infer` tells it apart by its camelCase `hookEventName` and `workspaceRoot` keys; a hook pinned to another harness with an explicit harness keeps reading it as that harness.
+Grok also runs hooks from Claude Code's `settings.json` and Cursor's `hooks.json`, and sends them its own payloads. Its `hook_event_name` carries Claude Code's event names, so `AnyHarness::infer` tells it apart by its camelCase `hookEventName` and `workspaceRoot` keys, after it checks for Antigravity's `conversationId`, because Antigravity 1.5 also sends `hookEventName`; a hook pinned to another harness with an explicit harness keeps reading it as that harness.
 
-Antigravity before 1.5 leaves the event out of its payload, and `pabal` reads the event only from the hook command. Have each hook command in `hooks.json` name its event, for example `my-hook --event PreToolUse`, and parse with `Payload::<Antigravity>::parse_named(event, stdin)`.
+Antigravity before 1.5 leaves the event out of its payload, and 1.5 sends it as `hookEventName`. Have each hook command in `hooks.json` name its event, for example `my-hook --event PreToolUse`, and parse with `Payload::<Antigravity>::parse_named(event, stdin)`.
 
 ## Example
 

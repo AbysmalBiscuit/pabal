@@ -49,6 +49,7 @@ pub trait Harness: sealed::Sealed + Sized + 'static {
 #[doc(hidden)]
 #[derive(Debug)]
 pub struct Keys {
+    pub event: &'static [&'static str],
     pub session_id: &'static [&'static str],
     pub cwd: &'static [&'static str],
     pub transcript_path: &'static [&'static str],
@@ -62,6 +63,7 @@ pub struct Keys {
 impl Keys {
     /// The snake_case keys Claude Code and Codex send.
     pub(crate) const SNAKE_CASE: Keys = Keys {
+        event: &["hook_event_name"],
         session_id: &["session_id"],
         cwd: &["cwd"],
         transcript_path: &["transcript_path"],
